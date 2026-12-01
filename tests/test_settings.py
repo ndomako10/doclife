@@ -211,3 +211,18 @@ class TestRequiredInclude:
 
         with pytest.raises(SettingsError, match=re.escape("missing key 'include'")):
             load_settings(path)
+
+
+class TestReviewPeriod:
+    def test_given_a_reviewed_type_and_no_period_names_the_type(self, tmp_path):
+        text = "[types.policy]\nreview = true\n"
+
+        with pytest.raises(SettingsError, match=re.escape("types.policy.review")):
+            load_settings(write_settings(tmp_path, text))
+
+    @pytest.mark.parametrize("days", [0, -30])
+    def test_given_a_period_below_one_day_names_the_key(self, tmp_path, days):
+        text = f"review_after_days = {days}\n"
+
+        with pytest.raises(SettingsError, match=re.escape("review_after_days")):
+            load_settings(write_settings(tmp_path, text))

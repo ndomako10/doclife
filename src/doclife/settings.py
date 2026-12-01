@@ -167,6 +167,16 @@ def load_settings(path: Path) -> Settings:
                 f"{path}: {key!r} {place.label!r} is not one of the label values"
                 f" ({values})"
             )
+
+    days = settings.review_after_days
+    if days is not None and days < 1:
+        raise SettingsError(f"{path}: 'review_after_days' must be at least 1")
+    for name, rules in settings.types.items():
+        if rules.review and days is None:
+            raise SettingsError(
+                f"{path}: 'types.{name}.review' is true but 'review_after_days'"
+                " is not set"
+            )
     return settings
 
 
