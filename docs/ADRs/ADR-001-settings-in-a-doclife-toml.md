@@ -51,9 +51,10 @@ with `tomllib` from the standard library.
 - **Values are checked by type,** and a boolean is not accepted as a
   number. Each error names the file and the full key, such as
   `places[0].types`.
-- **Required keys:** a place's `path` and `types`, the label's `field` and
-  `values`, and the ADR table's `path`. Everything else, including every
-  top-level key, is optional.
+- **Required keys:** `include`, a place's `path` and `types`, the label's
+  `field` and `values`, and the ADR table's `path`. Everything else is
+  optional. `include` has no default: a repo says which files are its
+  documents, as it says everything else.
 - **Places are an ordered list, and the first match wins.** The original
   matched the longest folder prefix; an ordered list does the same when
   it's written most specific first, and also covers files at the repo root.
@@ -146,3 +147,5 @@ statuses = ["Proposed", "Provisional", "Accepted", "Rejected", "Deprecated", "Su
 - 2026-12-01: glob rules settled by the tests for places: git's pathspec
   `glob` magic, anchored at the root; place labels checked at load.
 - 2026-12-01: types gain `dates`, the fields that must be a date when set.
+- 2026-12-01: `include` is required; a default of `**/*.md` was considered
+  and turned down.

@@ -53,7 +53,9 @@ where each kind of output goes, below.
 ## Decision
 
 - **Subcommands, as git has.** `doclife check [PATH...]` reports problems.
-  `doclife stamp [PATH...]` sets `date_modified`. `doclife review-due` lists
+  `doclife stamp PATH...` sets `date_modified` in the documents named, and
+  needs at least one: it rewrites files, so it touches only what it's
+  told to, and pre-commit always passes the staged files. `doclife review-due` lists
   documents due for review. `doclife rule CODE|NAME` explains a rule, as
   `ruff rule` does. `--version` stays a top-level flag.
 - **Run from anywhere in the repo.** Settings are found as ADR-001 says;
@@ -158,3 +160,4 @@ where each kind of output goes, below.
 ## Revisions
 
 - 2026-12-01: written.
+- 2026-12-01: `stamp` requires paths (#3).
