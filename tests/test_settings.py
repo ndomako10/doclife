@@ -38,7 +38,14 @@ statuses = ["Proposed", "Accepted"]
 """
 
 
+INCLUDE = 'include = ["**/*.md"]\n'
+
+
 def write_settings(folder: Path, text: str) -> Path:
+    """Write a doclife.toml, adding the required include unless the text
+    sets include itself, so each test shows only the keys it's about."""
+    if not text.startswith("include "):
+        text = INCLUDE + text
     path = folder / "doclife.toml"
     path.write_text(text, encoding="utf-8")
     return path
@@ -193,3 +200,14 @@ class TestDateFields:
 
         with pytest.raises(SettingsError, match=re.escape("types.adr.dates")):
             load_settings(write_settings(tmp_path, text))
+
+
+class TestRequiredInclude:
+    def test_given_no_include_says_it_is_missing(self, tmp_path):
+        path = tmp_path / "doclife.toml"
+        path.write_text(
+            '[[places]]\npath = "docs/**"\ntypes = ["a"]\n', encoding="utf-8"
+        )
+
+        with pytest.raises(SettingsError, match=re.escape("missing key 'include'")):
+            load_settings(path)

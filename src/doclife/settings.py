@@ -60,7 +60,7 @@ _INTEGER = "an integer"
 _BOOLEAN = "true or false"
 
 _TOP = {
-    "include": (_STRINGS, False),
+    "include": (_STRINGS, True),
     "exclude": (_STRINGS, False),
     "review_after_days": (_INTEGER, False),
 }
