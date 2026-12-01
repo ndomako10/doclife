@@ -1,0 +1,58 @@
+"""Reading each file's last commit date from git."""
+
+import subprocess
+from datetime import date
+from pathlib import Path
+from unittest.mock import patch
+
+import pytest
+
+from doclife.git import GitError, last_commit_dates
+
+ROOT = Path("/repo")
+
+
+def run_returning(stdout: str):
+    completed = subprocess.CompletedProcess(args=[], returncode=0, stdout=stdout)
+    return patch("doclife.git.subprocess.run", return_value=completed)
+
+
+class TestLastCommitDates:
+    def test_given_a_file_in_several_commits_returns_the_newest_date(self):
+        log = "@2026-03-09\n\ndocs/a.md\n@2026-03-02\n\ndocs/a.md\ndocs/b.md\n"
+
+        with run_returning(log):
+            dates = last_commit_dates(ROOT)
+
+        assert dates == {"docs/a.md": date(2026, 3, 9), "docs/b.md": date(2026, 3, 2)}
+
+    def test_given_no_commits_returns_nothing(self):
+        with run_returning(""):
+            assert last_commit_dates(ROOT) == {}
+
+    def test_asks_git_for_author_dates_with_paths_unquoted(self):
+        with run_returning("") as run:
+            last_commit_dates(ROOT)
+
+        command = run.call_args.args[0]
+        assert command[:3] == ["git", "-c", "core.quotePath=false"]
+        assert "--format=@%as" in command
+        assert "--name-only" in command
+        assert run.call_args.kwargs["cwd"] == ROOT
+
+    def test_given_a_folder_that_is_not_a_git_repo_raises_a_git_error(self):
+        failure = subprocess.CalledProcessError(
+            128, ["git"], stderr="fatal: not a git repository"
+        )
+        with (
+            patch("doclife.git.subprocess.run", side_effect=failure),
+            pytest.raises(GitError, match="not a git repository"),
+        ):
+            last_commit_dates(ROOT)
+
+    def test_given_git_is_not_installed_raises_a_git_error(self):
+        with (
+            patch("doclife.git.subprocess.run", side_effect=FileNotFoundError("git")),
+            pytest.raises(GitError, match="git"),
+        ):
+            last_commit_dates(ROOT)
