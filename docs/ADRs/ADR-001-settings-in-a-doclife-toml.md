@@ -93,6 +93,7 @@ review = true
 
 [types.adr]
 required = ["date"]
+dates = ["date"]                  # a YYYY-MM-DD date whenever set
 
 [adr]
 path = "docs/ADRs/"
@@ -144,3 +145,4 @@ statuses = ["Proposed", "Provisional", "Accepted", "Rejected", "Deprecated", "Su
   required keys, nearest file wins.
 - 2026-12-01: glob rules settled by the tests for places: git's pathspec
   `glob` magic, anchored at the root; place labels checked at load.
+- 2026-12-01: types gain `dates`, the fields that must be a date when set.
