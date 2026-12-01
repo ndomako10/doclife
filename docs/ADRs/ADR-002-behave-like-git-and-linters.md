@@ -1,0 +1,160 @@
+---
+type: adr
+project: doclife
+tags: [cli, diagnostics, exit-codes, rule-codes, output-format]
+date: 2026-12-01
+date_created: 2026-12-01
+date_modified: 2026-12-01
+status: Proposed
+---
+
+# ADR-002: Behave Like Git and Linters on the Command Line
+
+## Status
+Proposed
+
+## Context
+
+doclife runs where linters run: as a pre-commit hook, as a CI step, and by
+hand in a terminal. The original checker printed `path: message` lines and
+had its own flags (`--stamp`, `--review-due`, `--next-id`). That was enough
+for one repo whose owner knew the tool. For a tool other repos adopt, every
+convention it invents is one more thing a user has to learn, and one more
+thing an editor, a CI system or a script can't parse
+([#9](https://github.com/ndomako10/doclife/issues/9)).
+
+The tools it sits beside have settled the same questions, mostly the same
+way:
+
+| Question | ruff | markdownlint-cli2 | lychee | git |
+|---|---|---|---|---|
+| Exit codes | 0 clean, 1 violations, 2 config, CLI or internal error | 0 no errors, 1 errors, 2 "a problem or failure" | 0 success, 1 runtime or config error, 2 link failures, 3 config file errors | |
+| Rule identity | Code (`F401`); names accepted in preview | Code (`MD013`) and alias (`line-length`), either in config | | |
+| Turning rules off | `select`, `ignore`, `per-file-ignores`; `# noqa: F401`, `# ruff: noqa` | Config per folder; `<!-- markdownlint-disable MD013 -->` | Excludes by URL pattern | |
+| Output formats | full, concise, json, junit, github, gitlab, sarif and others | default, json, junit, sarif and others | compact, detailed, json, junit, markdown | |
+| Which files | Skips gitignored files by default | Globs | Paths and URLs given | Tracked files |
+| Settings | Nearest `ruff.toml`/`pyproject.toml` | A file per folder, merged | `lychee.toml` in the current folder, or `--config` | `.git` found by walking up |
+
+Sources, read 2026-12-01:
+[ruff linter](https://docs.astral.sh/ruff/linter/),
+[ruff settings](https://docs.astral.sh/ruff/settings/),
+[markdownlint-cli2](https://github.com/DavidAnson/markdownlint-cli2),
+[markdownlint](https://github.com/DavidAnson/markdownlint),
+[lychee](https://github.com/lycheeverse/lychee),
+[pre-commit](https://pre-commit.com/),
+[GitHub workflow commands](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-commands).
+
+The [Command Line Interface Guidelines](https://clig.dev/) cover the same
+ground: "Map the non-zero exit codes to the most important failure modes",
+"Send output to `stdout`", "Send messaging to `stderr`", and "Have
+machine-readable output where it does not impact usability." They shaped
+where each kind of output goes, below.
+
+## Decision
+
+- **Subcommands, as git has.** `doclife check [PATH...]` reports problems.
+  `doclife stamp [PATH...]` sets `date_modified`. `doclife review-due` lists
+  documents due for review. `doclife rule CODE|NAME` explains a rule, as
+  `ruff rule` does. `--version` stays a top-level flag.
+- **Run from anywhere in the repo.** Settings are found as ADR-001 says;
+  `--config PATH` names a file instead. Paths in output are relative to the
+  current folder, as git and ruff print them, with `/` on every platform.
+- **Which files.** Paths given on the command line are checked, as a
+  pre-commit hook passes them. With none, the files are git's tracked
+  files (`git ls-files`), so anything gitignored is never checked. Either
+  way, `include` and `exclude` from the settings then apply. Outside a git
+  repo, doclife exits 2: the date checks need git's history.
+- **Diagnostics have a place and a rule.** Each problem is a path, a line,
+  a column, a rule and a message. Text output is one line each, in the form
+  editors and CI problem matchers already parse:
+
+  ```text
+  docs/ADRs/ADR-004-retry.md:1:1: DL102 'status' missing (required for type adr)
+  ```
+
+  A problem with no line of its own, such as a missing field, points at
+  line 1, the frontmatter's opening `---`.
+- **Rules have a code and a name.** Codes are `DL` and three digits,
+  grouped by hundreds: `DL1xx` frontmatter fields, `DL2xx` places and
+  labels, `DL3xx` dates, `DL4xx` review, `DL5xx` ADRs. Names are kebab-case
+  (`missing-field`). Settings and comments take either, and a prefix
+  (`DL3`) takes a whole group. A code is never reused: a removed rule
+  leaves a gap.
+- **Every rule is on unless switched off.** doclife has few rules, all
+  about the settings a repo chose, so there is no `select`. Rules are
+  switched off with `ignore = [...]` for the repo, `[per-file-ignores]` by
+  glob, or a comment line in a document's frontmatter:
+
+  ```yaml
+  ---
+  type: policy
+  # doclife: ignore DL401
+  ---
+  ```
+
+  The frontmatter parser already skips comment lines, so the comment
+  changes no field. A document with no frontmatter can only be excused by
+  settings.
+- **Exit codes as ruff's.** `0`: no problems, or none left after ignores.
+  `1`: problems found. `2`: doclife couldn't run, such as missing or
+  invalid settings, not a git repo, or bad arguments (argparse already
+  exits 2 for those). `stamp` exits 0 when it ran, whether or not it
+  changed a file; pre-commit already fails a run in which a hook modified
+  files.
+- **Output formats.** `--output-format text` (default), `json` (a list of
+  objects with `path`, `line`, `column`, `code`, `name`, `message`) and
+  `github` (`::error file=…,line=…,col=…,title=DL102::…` annotations).
+  Diagnostics and reports go to stdout; a summary line and doclife's own
+  errors go to stderr.
+
+## Open questions
+
+- **`review-due`'s exit code.** The original only reported. A scheduled CI
+  job that should notify someone needs a non-zero exit when something is
+  due; a person running it by hand doesn't. Settled when the review-due
+  report is ported (#3): exit 0 always, or 1 when anything is due.
+- **Rule numbers within each group.** Assigned as each check is ported,
+  in the order its tests are written. Fixed once released.
+- **More output formats** (sarif, junit). Adding a format is backwards
+  compatible; settled when someone needs one.
+
+## Alternatives considered
+
+- **lychee's exit codes** (1 for a runtime error, 2 for failures). Turned
+  down: Python's argparse exits 2 for a usage error, so 1 for "doclife
+  failed" would split doclife's own failures across two codes. ruff and
+  markdownlint-cli2 agree on 0/1/2.
+- **Names only, as lychee and markdownlint's aliases read.** Easier to
+  read in a settings file, but long in every output line, and a code
+  survives a rule being renamed. Taking either, as markdownlint does,
+  keeps both.
+- **The name in each text line.** Readable, but a trailing `[name]` is
+  one more thing a problem matcher has to strip. The name is in json
+  output and `doclife rule`.
+- **`select` as well as `ignore`, as ruff has.** ruff has hundreds of
+  rules and turns on a subset; doclife has a few dozen, all on.
+- **Line-level suppression**, as `# noqa` is. doclife's problems are about
+  a document's fields, not a line of code; a missing field has no line to
+  put a comment on. File-level covers every case.
+- **A frontmatter field for suppression** (`doclife_ignore:`). Turned
+  down: frontmatter fields are the public interface (ADR-001), and the
+  comment form needs no new field.
+- **Flags on one command** (`doclife --stamp`), as the original had.
+  Turned down: subcommands each get their own help and options, and git
+  users expect them.
+
+## Consequences
+
+- Checks return diagnostics, not messages, so the frontmatter parser
+  records each field's line.
+- The settings format gains `ignore` and `per-file-ignores`; ADR-001's
+  format grows by those keys.
+- Rule codes and names, the text format, the json fields and the exit
+  codes join the settings file and frontmatter fields as public interface.
+  Once 1.0 is out, changing any of them is a major version.
+- `doclife rule` needs each rule's explanation in the package, the way
+  ruff carries its rule docs.
+
+## Revisions
+
+- 2026-12-01: written.
