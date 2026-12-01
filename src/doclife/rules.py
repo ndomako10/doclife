@@ -27,6 +27,21 @@ class Diagnostic:
 NO_FRONTMATTER = Rule("DL101", "no-frontmatter")
 MISSING_FIELD = Rule("DL102", "missing-field")
 MISSING_TYPE = Rule("DL103", "missing-type")
+NO_PLACE = Rule("DL201", "no-place")
+TYPE_NOT_ALLOWED = Rule("DL202", "type-not-allowed")
+MISSING_LABEL = Rule("DL203", "missing-label")
+UNKNOWN_LABEL = Rule("DL204", "unknown-label")
+LABEL_SET_BY_PLACE = Rule("DL205", "label-set-by-place")
 MISSING_LAST_REVIEWED = Rule("DL401", "missing-last-reviewed")
 
-RULES = (NO_FRONTMATTER, MISSING_FIELD, MISSING_TYPE, MISSING_LAST_REVIEWED)
+RULES = (
+    NO_FRONTMATTER,
+    MISSING_FIELD,
+    MISSING_TYPE,
+    NO_PLACE,
+    TYPE_NOT_ALLOWED,
+    MISSING_LABEL,
+    UNKNOWN_LABEL,
+    LABEL_SET_BY_PLACE,
+    MISSING_LAST_REVIEWED,
+)
