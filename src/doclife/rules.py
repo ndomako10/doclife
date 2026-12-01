@@ -32,7 +32,13 @@ TYPE_NOT_ALLOWED = Rule("DL202", "type-not-allowed")
 MISSING_LABEL = Rule("DL203", "missing-label")
 UNKNOWN_LABEL = Rule("DL204", "unknown-label")
 LABEL_SET_BY_PLACE = Rule("DL205", "label-set-by-place")
+MISSING_DATE = Rule("DL301", "missing-date")
+INVALID_DATE = Rule("DL302", "invalid-date")
+CREATED_AFTER_MODIFIED = Rule("DL303", "created-after-modified")
+MODIFIED_BEFORE_COMMIT = Rule("DL304", "modified-before-commit")
 MISSING_LAST_REVIEWED = Rule("DL401", "missing-last-reviewed")
+INVALID_LAST_REVIEWED = Rule("DL402", "invalid-last-reviewed")
+REVIEWED_IN_FUTURE = Rule("DL403", "reviewed-in-future")
 
 RULES = (
     NO_FRONTMATTER,
@@ -43,5 +49,11 @@ RULES = (
     MISSING_LABEL,
     UNKNOWN_LABEL,
     LABEL_SET_BY_PLACE,
+    MISSING_DATE,
+    INVALID_DATE,
+    CREATED_AFTER_MODIFIED,
+    MODIFIED_BEFORE_COMMIT,
     MISSING_LAST_REVIEWED,
+    INVALID_LAST_REVIEWED,
+    REVIEWED_IN_FUTURE,
 )

@@ -1,23 +1,37 @@
 """Checks on one document."""
 
+import re
 from collections.abc import Mapping
+from datetime import date
 from pathlib import Path
 
 from doclife.frontmatter import Field
 from doclife.globs import glob_match
 from doclife.rules import (
+    CREATED_AFTER_MODIFIED,
+    INVALID_DATE,
+    INVALID_LAST_REVIEWED,
     LABEL_SET_BY_PLACE,
+    MISSING_DATE,
     MISSING_FIELD,
     MISSING_LABEL,
     MISSING_LAST_REVIEWED,
     MISSING_TYPE,
+    MODIFIED_BEFORE_COMMIT,
     NO_FRONTMATTER,
     NO_PLACE,
+    REVIEWED_IN_FUTURE,
     TYPE_NOT_ALLOWED,
     UNKNOWN_LABEL,
     Diagnostic,
+    Rule,
 )
 from doclife.settings import Settings, TypeRules
+
+FIXED_DATES = ("date_created", "date_modified")  # every document has both
+REVIEW_NEVER = "never"  # last_reviewed for a document not yet reviewed
+# date.fromisoformat alone also takes 20260105 and, from 3.11, more forms.
+ISO_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 
 
 def check_fields(
@@ -124,3 +138,74 @@ def check_place(
             )
         )
     return diagnostics
+
+
+def check_dates(
+    path: Path,
+    fields: dict[str, Field] | None,
+    types: Mapping[str, TypeRules],
+    today: date,
+    committed: date | None,
+) -> list[Diagnostic]:
+    """The fixed dates, the dates the type declares, last_reviewed, and
+    date_modified against the file's last commit (None: uncommitted)."""
+    if fields is None:
+        return []
+    diagnostics = []
+
+    def add(rule: Rule, message: str, line: int = 1) -> None:
+        diagnostics.append(Diagnostic(path, rule, message, line))
+
+    kind = fields.get("type")
+    declared = types.get(kind.value, TypeRules()).dates if kind else ()
+    dates: dict[str, date | None] = {}
+    for key in dict.fromkeys((*FIXED_DATES, *declared)):
+        field = fields.get(key)
+        if field is None or not field.value:
+            if key in FIXED_DATES:
+                add(MISSING_DATE, f"{key!r} missing", field.line if field else 1)
+            continue
+        dates[key] = _parse_date(field.value)
+        if dates[key] is None:
+            add(INVALID_DATE, f"{key} {field.value!r} is not YYYY-MM-DD", field.line)
+
+    created, modified = dates.get("date_created"), dates.get("date_modified")
+    if created and modified and created > modified:
+        add(
+            CREATED_AFTER_MODIFIED,
+            f"date_created {created} is after date_modified {modified}",
+            fields["date_created"].line,
+        )
+    if modified and committed and modified < committed:
+        add(
+            MODIFIED_BEFORE_COMMIT,
+            f"date_modified {modified} is older than the last commit ({committed});"
+            " run doclife stamp",
+            fields["date_modified"].line,
+        )
+
+    reviewed = fields.get("last_reviewed")
+    if reviewed and reviewed.value and reviewed.value != REVIEW_NEVER:
+        reviewed_on = _parse_date(reviewed.value)
+        if reviewed_on is None:
+            add(
+                INVALID_LAST_REVIEWED,
+                f"last_reviewed {reviewed.value!r} is not YYYY-MM-DD or never",
+                reviewed.line,
+            )
+        elif reviewed_on > today:
+            add(
+                REVIEWED_IN_FUTURE,
+                f"last_reviewed {reviewed_on} is after today",
+                reviewed.line,
+            )
+    return diagnostics
+
+
+def _parse_date(value: str) -> date | None:
+    if not ISO_DATE.fullmatch(value):
+        return None
+    try:
+        return date.fromisoformat(value)
+    except ValueError:  # a day that doesn't exist, such as 2026-02-30
+        return None
