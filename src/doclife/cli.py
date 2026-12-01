@@ -1,6 +1,7 @@
 """Command line entry point (ADR-002)."""
 
 import argparse
+import os
 import sys
 from collections.abc import Sequence
 from datetime import date
@@ -8,10 +9,14 @@ from importlib.metadata import version
 from pathlib import Path
 
 from doclife.files import is_document
+from doclife.frontmatter import parse_frontmatter
+from doclife.git import GitError, tracked_files
+from doclife.review import review_due
 from doclife.settings import Settings, SettingsError, find_settings, load_settings
 from doclife.stamp import stamp_file
 
 EXIT_OK = 0
+EXIT_FOUND = 1  # problems found, or documents due for review
 EXIT_ERROR = 2  # doclife couldn't run; argparse uses 2 for usage errors too
 
 
@@ -27,6 +32,14 @@ def main(argv: Sequence[str] | None = None, *, today: date | None = None) -> int
         "stamp", help="set date_modified to today in the given documents"
     )
     stamp.add_argument("paths", nargs="+", type=Path, metavar="PATH")
+    review = commands.add_parser(
+        "review-due", help="list documents due for review; exits 1 if any are"
+    )
+    review.add_argument(
+        "--exit-zero",
+        action="store_true",
+        help="exit 0 even when documents are due",
+    )
     args = parser.parse_args(argv)
 
     try:
@@ -34,7 +47,11 @@ def main(argv: Sequence[str] | None = None, *, today: date | None = None) -> int
         settings = load_settings(settings_path)
     except SettingsError as error:
         return _fail(str(error))
-    return _stamp(args.paths, settings, settings_path.parent, today or date.today())
+    root = settings_path.parent
+    today = today or date.today()
+    if args.command == "stamp":
+        return _stamp(args.paths, settings, root, today)
+    return _review_due(settings, root, today, args.exit_zero)
 
 
 def _stamp(paths: list[Path], settings: Settings, root: Path, today: date) -> int:
@@ -53,6 +70,27 @@ def _stamp(paths: list[Path], settings: Settings, root: Path, today: date) -> in
         if stamp_file(path, today):
             print(f"stamped {path.as_posix()}", file=sys.stderr)
     return EXIT_OK
+
+
+def _review_due(settings: Settings, root: Path, today: date, exit_zero: bool) -> int:
+    try:
+        tracked = tracked_files(root)
+    except GitError as error:
+        return _fail(str(error))
+    documents = []
+    for path in tracked:
+        file = root / path
+        if is_document(path, settings) and file.is_file():  # not deleted since
+            documents.append((path, parse_frontmatter(file.read_text("utf-8"))))
+    due = review_due(documents, settings, today)
+    for entry in due:
+        shown = Path(os.path.relpath(root / entry.path)).as_posix()
+        if entry.last_reviewed is None:
+            print(f"{shown}: never reviewed")
+        else:
+            days = (today - entry.last_reviewed).days
+            print(f"{shown}: last reviewed {entry.last_reviewed}, {days} days ago")
+    return EXIT_FOUND if due and not exit_zero else EXIT_OK
 
 
 def _fail(message: str) -> int:

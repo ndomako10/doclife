@@ -4,6 +4,7 @@ from importlib.metadata import version
 import pytest
 
 from doclife.cli import main
+from doclife.git import GitError
 
 TODAY = date(2026, 6, 15)
 SETTINGS = 'include = ["**/*.md"]\nexclude = ["templates/**"]\n'
@@ -99,3 +100,92 @@ class TestStampCommand:
             main(["stamp"], today=TODAY)
 
         assert exited.value.code == 2
+
+
+REVIEWED = (
+    'include = ["**/*.md"]\nreview_after_days = 365\n[types.policy]\nreview = true\n'
+)
+
+
+@pytest.fixture
+def reviewed_repo(repo, monkeypatch):
+    """A repo whose policies are reviewed yearly, and git tracking its docs."""
+    (repo / "doclife.toml").write_text(REVIEWED, encoding="utf-8")
+    tracked = ["docs/old.md", "docs/new.md", "docs/plan.md", "notes.txt"]
+    monkeypatch.setattr("doclife.cli.tracked_files", lambda root: tracked)
+    write(repo, "docs/old.md", "---\ntype: policy\nlast_reviewed: never\n---\n")
+    write(repo, "docs/new.md", "---\ntype: policy\nlast_reviewed: 2026-06-01\n---\n")
+    write(repo, "docs/plan.md", "---\ntype: plan\n---\n")
+    write(repo, "notes.txt", "---\ntype: policy\n---\n")
+    return repo
+
+
+class TestReviewDueCommand:
+    def test_when_documents_are_due_lists_them_on_stdout_and_exits_1(
+        self, reviewed_repo, capsys
+    ):
+        assert main(["review-due"], today=TODAY) == 1
+        assert capsys.readouterr().out == "docs/old.md: never reviewed\n"
+
+    def test_when_a_due_document_has_a_date_shows_it_and_how_long_ago(
+        self, reviewed_repo, capsys
+    ):
+        write(
+            reviewed_repo,
+            "docs/old.md",
+            "---\ntype: policy\nlast_reviewed: 2025-03-02\n---\n",
+        )
+
+        main(["review-due"], today=TODAY)
+
+        assert capsys.readouterr().out == (
+            "docs/old.md: last reviewed 2025-03-02, 470 days ago\n"
+        )
+
+    def test_when_nothing_is_due_prints_nothing_and_exits_0(
+        self, reviewed_repo, capsys
+    ):
+        write(
+            reviewed_repo,
+            "docs/old.md",
+            "---\ntype: policy\nlast_reviewed: 2026-06-01\n---\n",
+        )
+
+        assert main(["review-due"], today=TODAY) == 0
+        assert capsys.readouterr().out == ""
+
+    def test_when_run_from_a_subfolder_shows_paths_from_there(
+        self, reviewed_repo, monkeypatch, capsys
+    ):
+        monkeypatch.chdir(reviewed_repo / "docs")
+
+        main(["review-due"], today=TODAY)
+
+        assert capsys.readouterr().out == "old.md: never reviewed\n"
+
+    def test_when_not_in_a_git_repo_exits_2_and_says_so(
+        self, reviewed_repo, monkeypatch, capsys
+    ):
+        def not_a_repo(root):
+            raise GitError("fatal: not a git repository")
+
+        monkeypatch.setattr("doclife.cli.tracked_files", not_a_repo)
+
+        assert main(["review-due"], today=TODAY) == 2
+        assert "not a git repository" in capsys.readouterr().err
+
+    def test_when_asked_to_exit_zero_still_lists_them_and_exits_0(
+        self, reviewed_repo, capsys
+    ):
+        assert main(["review-due", "--exit-zero"], today=TODAY) == 0
+        assert capsys.readouterr().out == "docs/old.md: never reviewed\n"
+
+    def test_when_asked_to_exit_zero_still_exits_2_when_it_cannot_run(
+        self, reviewed_repo, monkeypatch
+    ):
+        def not_a_repo(root):
+            raise GitError("fatal: not a git repository")
+
+        monkeypatch.setattr("doclife.cli.tracked_files", not_a_repo)
+
+        assert main(["review-due", "--exit-zero"], today=TODAY) == 2
