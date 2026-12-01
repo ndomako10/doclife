@@ -149,3 +149,32 @@ class TestValueTypes:
 
         with pytest.raises(SettingsError, match=re.escape(f"missing key {key!r}")):
             load_settings(path)
+
+
+class TestPlaceRules:
+    def test_given_a_place_label_the_label_values_do_not_list_names_it(self, tmp_path):
+        text = (
+            '[label]\nfield = "classification"\nvalues = ["public"]\n'
+            '[[places]]\npath = "*.md"\ntypes = ["a"]\nlabel = "secret"\n'
+        )
+
+        with pytest.raises(SettingsError, match=re.escape("places[0].label")):
+            load_settings(write_settings(tmp_path, text))
+
+    def test_given_a_place_label_with_no_label_table_names_it(self, tmp_path):
+        text = '[[places]]\npath = "*.md"\ntypes = ["a"]\nlabel = "public"\n'
+
+        with pytest.raises(SettingsError, match=re.escape("places[0].label")):
+            load_settings(write_settings(tmp_path, text))
+
+    @pytest.mark.parametrize(
+        ("text", "key"),
+        [
+            ('[[places]]\npath = "docs/**.md"\ntypes = ["a"]\n', "places[0].path"),
+            ('include = ["a**/b"]\n', "include"),
+            ('exclude = ["**.md"]\n', "exclude"),
+        ],
+    )
+    def test_given_an_invalid_glob_names_the_key(self, tmp_path, text, key):
+        with pytest.raises(SettingsError, match=re.escape(key)):
+            load_settings(write_settings(tmp_path, text))

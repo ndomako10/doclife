@@ -5,6 +5,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from doclife.globs import compile_glob
+
 FILE_NAME = "doclife.toml"
 
 
@@ -123,7 +125,7 @@ def load_settings(path: Path) -> Settings:
     if not isinstance(types, dict):
         raise SettingsError(f"{path}: 'types' must be a table")
 
-    return Settings(
+    settings = Settings(
         **top,
         label=Label(**read(data["label"], _LABEL, "label"))
         if "label" in data
@@ -138,6 +140,29 @@ def load_settings(path: Path) -> Settings:
         },
         adr=AdrSettings(**read(data["adr"], _ADR, "adr")) if "adr" in data else None,
     )
+
+    globs = [("include", pattern) for pattern in settings.include]
+    globs += [("exclude", pattern) for pattern in settings.exclude]
+    globs += [(f"places[{i}].path", p.path) for i, p in enumerate(settings.places)]
+    for key, pattern in globs:
+        try:
+            compile_glob(pattern)
+        except ValueError as error:
+            raise SettingsError(f"{path}: {key!r}: {error}") from error
+
+    for index, place in enumerate(settings.places):
+        key = f"places[{index}].label"
+        if place.label is None:
+            continue
+        if settings.label is None:
+            raise SettingsError(f"{path}: {key!r} is set but there's no [label] table")
+        if place.label not in settings.label.values:
+            values = ", ".join(settings.label.values)
+            raise SettingsError(
+                f"{path}: {key!r} {place.label!r} is not one of the label values"
+                f" ({values})"
+            )
+    return settings
 
 
 def _is_kind(value: Any, kind: str) -> bool:
