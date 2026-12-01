@@ -103,6 +103,10 @@ where each kind of output goes, below.
   exits 2 for those). `stamp` exits 0 when it ran, whether or not it
   changed a file; pre-commit already fails a run in which a hook modified
   files.
+  `review-due` exits 1 when any document is due, so a scheduled CI job
+  fails and notifies someone; `--exit-zero` lists them and exits 0, as
+  ruff's flag does, for a person running it by hand. It still exits 2
+  when doclife couldn't run.
 - **Output formats.** `--output-format text` (default), `json` (a list of
   objects with `path`, `line`, `column`, `code`, `name`, `message`) and
   `github` (`::error file=…,line=…,col=…,title=DL102::…` annotations).
@@ -111,10 +115,6 @@ where each kind of output goes, below.
 
 ## Open questions
 
-- **`review-due`'s exit code.** The original only reported. A scheduled CI
-  job that should notify someone needs a non-zero exit when something is
-  due; a person running it by hand doesn't. Settled when the review-due
-  report is ported (#3): exit 0 always, or 1 when anything is due.
 - **Rule numbers within each group.** Assigned as each check is ported,
   in the order its tests are written. Fixed once released.
 - **More output formats** (sarif, junit). Adding a format is backwards
@@ -161,3 +161,4 @@ where each kind of output goes, below.
 
 - 2026-12-01: written.
 - 2026-12-01: `stamp` requires paths (#3).
+- 2026-12-01: `review-due` exits 1 when anything is due, with `--exit-zero` (#3).
