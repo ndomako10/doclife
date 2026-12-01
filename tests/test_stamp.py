@@ -1,0 +1,78 @@
+"""Setting a document's date_modified to today."""
+
+from datetime import date
+
+from doclife.stamp import stamp_file, stamp_text
+
+TODAY = date(2026, 6, 15)
+
+
+class TestStampText:
+    def test_given_an_older_date_modified_replaces_it_in_place(self):
+        text = "---\ntype: plan\ndate_modified: 2026-03-02\ntags: [a]\n---\n# A\n"
+
+        assert stamp_text(text, TODAY) == (
+            "---\ntype: plan\ndate_modified: 2026-06-15\ntags: [a]\n---\n# A\n"
+        )
+
+    def test_given_a_quoted_date_modified_replaces_the_whole_value(self):
+        text = '---\ndate_modified: "2026-03-02"\n---\n'
+
+        assert stamp_text(text, TODAY) == "---\ndate_modified: 2026-06-15\n---\n"
+
+    def test_given_no_date_modified_inserts_it_after_date_created(self):
+        text = "---\ntype: plan\ndate_created: 2026-01-05\ntags: [a]\n---\n"
+
+        assert stamp_text(text, TODAY) == (
+            "---\ntype: plan\ndate_created: 2026-01-05\ndate_modified: 2026-06-15\n"
+            "tags: [a]\n---\n"
+        )
+
+    def test_given_neither_date_inserts_it_before_the_closing_line(self):
+        text = "---\ntype: plan\n---\n# A\n"
+
+        assert stamp_text(text, TODAY) == (
+            "---\ntype: plan\ndate_modified: 2026-06-15\n---\n# A\n"
+        )
+
+    def test_given_a_document_already_stamped_today_returns_none(self):
+        assert stamp_text("---\ndate_modified: 2026-06-15\n---\n", TODAY) is None
+
+    def test_given_no_frontmatter_returns_none(self):
+        assert stamp_text("# A\n", TODAY) is None
+
+    def test_given_windows_line_endings_keeps_them(self):
+        text = "---\r\ntype: plan\r\ndate_modified: 2026-03-02\r\n---\r\n# A\r\n"
+
+        assert stamp_text(text, TODAY) == (
+            "---\r\ntype: plan\r\ndate_modified: 2026-06-15\r\n---\r\n# A\r\n"
+        )
+
+    def test_given_windows_line_endings_inserts_with_them_too(self):
+        text = "---\r\ntype: plan\r\n---\r\n"
+
+        assert stamp_text(text, TODAY) == (
+            "---\r\ntype: plan\r\ndate_modified: 2026-06-15\r\n---\r\n"
+        )
+
+    def test_given_no_final_newline_leaves_the_end_as_it_was(self):
+        text = "---\ndate_modified: 2026-03-02\n---\n# A"
+
+        assert stamp_text(text, TODAY) == "---\ndate_modified: 2026-06-15\n---\n# A"
+
+
+class TestStampFile:
+    def test_given_an_older_date_rewrites_the_file_and_says_so(self, tmp_path):
+        path = tmp_path / "a.md"
+        path.write_bytes(b"---\r\ndate_modified: 2026-03-02\r\n---\r\n")
+
+        assert stamp_file(path, TODAY) is True
+        assert path.read_bytes() == b"---\r\ndate_modified: 2026-06-15\r\n---\r\n"
+
+    def test_given_a_file_already_stamped_leaves_it_untouched(self, tmp_path):
+        path = tmp_path / "a.md"
+        path.write_bytes(b"---\ndate_modified: 2026-06-15\n---\n")
+        before = path.stat().st_mtime_ns
+
+        assert stamp_file(path, TODAY) is False
+        assert path.stat().st_mtime_ns == before
