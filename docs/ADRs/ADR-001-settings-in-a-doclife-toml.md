@@ -4,7 +4,7 @@ project: doclife
 tags: [settings, configuration, toml]
 date: 2026-11-27
 date_created: 2026-11-27
-date_modified: 2026-11-27
+date_modified: 2026-12-01
 status: Provisional
 ---
 
@@ -40,20 +40,25 @@ with `tomllib` from the standard library.
 
 ## Decision
 
-Nothing is settled yet. Suggested:
-
 - **A `doclife.toml` at the repo root holds the rules.** It's found by
-  walking up from the current folder, as git finds `.git`.
+  walking up from the current folder, as git finds `.git`; the nearest
+  one wins.
 - **No file is an error, not a set of defaults.** A repo that hasn't said
   what its rules are gets a message saying so, not a check against rules it
   never chose.
-- **Unknown keys are an error.** A misspelled key would otherwise switch a
-  check off without anyone noticing.
+- **Unknown keys are an error,** at every level. A misspelled key would
+  otherwise switch a check off without anyone noticing.
+- **Values are checked by type,** and a boolean is not accepted as a
+  number. Each error names the file and the full key, such as
+  `places[0].types`.
+- **Required keys:** a place's `path` and `types`, the label's `field` and
+  `values`, and the ADR table's `path`. Everything else, including every
+  top-level key, is optional.
 - **Places are an ordered list, and the first match wins.** The original
   matched the longest folder prefix; an ordered list does the same when
   it's written most specific first, and also covers files at the repo root.
 
-An example of the shape, not yet a format:
+The format as built; keys are added as the checks are ported:
 
 ```toml
 include = ["**/*.md"]
@@ -128,3 +133,5 @@ statuses = ["Proposed", "Provisional", "Accepted", "Rejected", "Deprecated", "Su
 
 - 2026-11-27: written.
 - 2026-11-30: Provisional; reading and validating the file is built (#3).
+- 2026-12-01: Decision records what the build settled: type checks,
+  required keys, nearest file wins.
