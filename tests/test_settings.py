@@ -1,0 +1,151 @@
+"""Reading and validating a repo's doclife.toml."""
+
+import re
+from pathlib import Path
+
+import pytest
+
+from doclife.settings import SettingsError, find_settings, load_settings
+
+EXAMPLE = """\
+include = ["**/*.md"]
+exclude = ["**/README.md", "templates/**"]
+review_after_days = 365
+
+[label]
+field = "classification"
+values = ["public", "internal"]
+
+[[places]]
+path = "docs/ADRs/**"
+types = ["adr"]
+
+[[places]]
+path = "*.md"
+types = ["policy", "plan"]
+label = "internal"
+
+[types.policy]
+review = true
+
+[types.adr]
+required = ["date"]
+
+[adr]
+path = "docs/ADRs/"
+index = "docs/ADRs/README.md"
+statuses = ["Proposed", "Accepted"]
+"""
+
+
+def write_settings(folder: Path, text: str) -> Path:
+    path = folder / "doclife.toml"
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+class TestFindSettings:
+    def test_given_a_settings_file_in_the_start_folder_returns_it(self, tmp_path):
+        path = write_settings(tmp_path, EXAMPLE)
+
+        assert find_settings(tmp_path) == path
+
+    def test_given_a_settings_file_in_a_parent_folder_walks_up_to_it(self, tmp_path):
+        path = write_settings(tmp_path, EXAMPLE)
+        nested = tmp_path / "docs" / "ADRs"
+        nested.mkdir(parents=True)
+
+        assert find_settings(nested) == path
+
+    def test_given_settings_files_at_two_levels_returns_the_nearest(self, tmp_path):
+        write_settings(tmp_path, EXAMPLE)
+        nested = tmp_path / "sub"
+        nested.mkdir()
+        nearest = write_settings(nested, EXAMPLE)
+
+        assert find_settings(nested) == nearest
+
+    def test_given_no_settings_file_up_to_the_root_says_none_was_found(self, tmp_path):
+        with pytest.raises(SettingsError, match="no doclife.toml"):
+            find_settings(tmp_path)
+
+
+class TestLoadSettings:
+    def test_given_the_example_file_reads_every_rule(self, tmp_path):
+        settings = load_settings(write_settings(tmp_path, EXAMPLE))
+
+        assert settings.include == ("**/*.md",)
+        assert settings.exclude == ("**/README.md", "templates/**")
+        assert settings.review_after_days == 365
+        assert settings.label.field == "classification"
+        assert settings.label.values == ("public", "internal")
+        assert settings.types["policy"].review is True
+        assert settings.types["adr"].required == ("date",)
+        assert settings.adr.index == "docs/ADRs/README.md"
+        assert settings.adr.statuses == ("Proposed", "Accepted")
+
+    def test_given_several_places_keeps_them_in_the_order_written(self, tmp_path):
+        settings = load_settings(write_settings(tmp_path, EXAMPLE))
+
+        assert [place.path for place in settings.places] == ["docs/ADRs/**", "*.md"]
+        assert settings.places[0].label is None
+        assert settings.places[1].label == "internal"
+
+    def test_given_a_file_that_is_not_valid_toml_names_the_file(self, tmp_path):
+        path = write_settings(tmp_path, "include = [")
+
+        with pytest.raises(SettingsError, match="doclife.toml"):
+            load_settings(path)
+
+
+class TestUnknownKeys:
+    @pytest.mark.parametrize(
+        ("text", "key"),
+        [
+            ("includes = []\n", "includes"),
+            ('[label]\nfield = "x"\nvalues = ["a"]\nlevel = 1\n', "label.level"),
+            (
+                '[[places]]\npath = "*.md"\ntypes = ["a"]\ntype = "b"\n',
+                "places[0].type",
+            ),
+            ("[types.policy]\nreveiw = true\n", "types.policy.reveiw"),
+            ('[adr]\npath = "a/"\nindex = "a/README.md"\nstatus = []\n', "adr.status"),
+        ],
+    )
+    def test_given_an_unknown_key_anywhere_names_it(self, tmp_path, text, key):
+        path = write_settings(tmp_path, text)
+
+        with pytest.raises(SettingsError, match=re.escape(f"unknown key {key!r}")):
+            load_settings(path)
+
+
+class TestValueTypes:
+    @pytest.mark.parametrize(
+        ("text", "key"),
+        [
+            ('include = "**/*.md"\n', "include"),
+            ('review_after_days = "365"\n', "review_after_days"),
+            ("review_after_days = true\n", "review_after_days"),
+            ("[types.policy]\nreview = 1\n", "types.policy.review"),
+            ('[[places]]\npath = "*.md"\ntypes = "adr"\n', "places[0].types"),
+        ],
+    )
+    def test_given_a_value_of_the_wrong_type_names_the_key(self, tmp_path, text, key):
+        path = write_settings(tmp_path, text)
+
+        with pytest.raises(SettingsError, match=re.escape(key)):
+            load_settings(path)
+
+    @pytest.mark.parametrize(
+        ("text", "key"),
+        [
+            ('[[places]]\ntypes = ["adr"]\n', "places[0].path"),
+            ('[label]\nvalues = ["a"]\n', "label.field"),
+            ('[adr]\nindex = "a/README.md"\n', "adr.path"),
+        ],
+    )
+    def test_given_a_table_missing_a_required_key_names_it(self, tmp_path, text, key):
+        path = write_settings(tmp_path, text)
+
+        with pytest.raises(SettingsError, match=re.escape(f"missing key {key!r}")):
+            load_settings(path)

@@ -1,0 +1,151 @@
+"""A repo's rules, read from the doclife.toml at its root (ADR-001)."""
+
+import tomllib
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+FILE_NAME = "doclife.toml"
+
+
+class SettingsError(Exception):
+    """The settings file is missing, unreadable or breaks the format."""
+
+
+@dataclass(frozen=True)
+class Label:
+    field: str
+    values: tuple[str, ...]  # lowest first
+
+
+@dataclass(frozen=True)
+class Place:
+    path: str
+    types: tuple[str, ...]
+    label: str | None = None  # None: each document sets its own
+
+
+@dataclass(frozen=True)
+class TypeRules:
+    review: bool = False
+    required: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class AdrSettings:
+    path: str
+    index: str | None = None
+    statuses: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class Settings:
+    include: tuple[str, ...] = ()
+    exclude: tuple[str, ...] = ()
+    review_after_days: int | None = None
+    label: Label | None = None
+    places: tuple[Place, ...] = ()
+    types: dict[str, TypeRules] = field(default_factory=dict)
+    adr: AdrSettings | None = None
+
+
+# Each table's keys: the kind of value, and whether the key must be present.
+# Tables nested in the top level are read by load_settings itself.
+_STRING = "a string"
+_STRINGS = "a list of strings"
+_INTEGER = "an integer"
+_BOOLEAN = "true or false"
+
+_TOP = {
+    "include": (_STRINGS, False),
+    "exclude": (_STRINGS, False),
+    "review_after_days": (_INTEGER, False),
+}
+_LABEL = {"field": (_STRING, True), "values": (_STRINGS, True)}
+_PLACE = {"path": (_STRING, True), "types": (_STRINGS, True), "label": (_STRING, False)}
+_TYPE = {"review": (_BOOLEAN, False), "required": (_STRINGS, False)}
+_ADR = {
+    "path": (_STRING, True),
+    "index": (_STRING, False),
+    "statuses": (_STRINGS, False),
+}
+_TOP_TABLES = {"label", "places", "types", "adr"}
+
+
+def find_settings(start: Path) -> Path:
+    """Return the nearest doclife.toml in start or a folder above it."""
+    start = start.resolve()
+    for folder in (start, *start.parents):
+        candidate = folder / FILE_NAME
+        if candidate.is_file():
+            return candidate
+    raise SettingsError(f"no {FILE_NAME} in {start} or any folder above it")
+
+
+def load_settings(path: Path) -> Settings:
+    try:
+        with path.open("rb") as file:
+            data = tomllib.load(file)
+    except (OSError, tomllib.TOMLDecodeError) as error:
+        raise SettingsError(f"{path}: {error}") from error
+
+    def read(table: Any, spec: dict, where: str) -> dict[str, Any]:
+        prefix = f"{where}." if where else ""
+        if not isinstance(table, dict):
+            raise SettingsError(f"{path}: {where!r} must be a table")
+        unknown = sorted(table.keys() - spec.keys())
+        if unknown:
+            raise SettingsError(f"{path}: unknown key {prefix + unknown[0]!r}")
+        values = {}
+        for key, (kind, required) in spec.items():
+            name = prefix + key
+            if key not in table:
+                if required:
+                    raise SettingsError(f"{path}: missing key {name!r}")
+                continue
+            value = table[key]
+            if not _is_kind(value, kind):
+                raise SettingsError(f"{path}: {name!r} must be {kind}")
+            values[key] = tuple(value) if kind == _STRINGS else value
+        return values
+
+    top = read(
+        {key: value for key, value in data.items() if key not in _TOP_TABLES},
+        _TOP,
+        "",
+    )
+
+    places = data.get("places", [])
+    if not isinstance(places, list):
+        raise SettingsError(f"{path}: 'places' must be a list of tables")
+
+    types = data.get("types", {})
+    if not isinstance(types, dict):
+        raise SettingsError(f"{path}: 'types' must be a table")
+
+    return Settings(
+        **top,
+        label=Label(**read(data["label"], _LABEL, "label"))
+        if "label" in data
+        else None,
+        places=tuple(
+            Place(**read(place, _PLACE, f"places[{index}]"))
+            for index, place in enumerate(places)
+        ),
+        types={
+            name: TypeRules(**read(rules, _TYPE, f"types.{name}"))
+            for name, rules in types.items()
+        },
+        adr=AdrSettings(**read(data["adr"], _ADR, "adr")) if "adr" in data else None,
+    )
+
+
+def _is_kind(value: Any, kind: str) -> bool:
+    if kind == _STRING:
+        return isinstance(value, str)
+    if kind == _STRINGS:
+        return isinstance(value, list) and all(isinstance(item, str) for item in value)
+    if kind == _INTEGER:
+        # bool is a subclass of int; `review_after_days = true` is a mistake.
+        return isinstance(value, int) and not isinstance(value, bool)
+    return isinstance(value, bool)
