@@ -57,6 +57,16 @@ with `tomllib` from the standard library.
 - **Places are an ordered list, and the first match wins.** The original
   matched the longest folder prefix; an ordered list does the same when
   it's written most specific first, and also covers files at the repo root.
+- **Globs read as git's pathspec `glob` magic**
+  ([gitglossary](https://git-scm.com/docs/gitglossary)): "wildcards in the
+  pattern will not match a / in the pathname". Patterns are anchored at the
+  repo root, so `*.md` is the root's Markdown files and `**/README.md` is
+  every README. A leading `**/` matches in all folders, a trailing `/**`
+  everything inside, `/**/` zero or more folders; any other `**` is an
+  error when the settings load. doclife translates patterns itself, since
+  `fnmatch` lets `*` cross folders and `glob.translate` arrived in 3.13.
+- **A place's label must be one of the label values,** and a place can only
+  set one when there's a `[label]` table.
 
 The format as built; keys are added as the checks are ported:
 
@@ -102,9 +112,6 @@ statuses = ["Proposed", "Provisional", "Accepted", "Rejected", "Deprecated", "Su
 - **ADR numbering.** The original expects three digits (`ADR-001`). Some
   repos use four, or no prefix. Settled when a repo with another pattern
   adopts doclife; until then it's fixed at three.
-- **Glob rules.** `**` and a pattern with no slash need defined behaviour
-  without a dependency; Python 3.11's `fnmatch` treats `*` as crossing
-  folders. Settled by the tests for places.
 
 ## Alternatives considered
 
@@ -135,3 +142,5 @@ statuses = ["Proposed", "Provisional", "Accepted", "Rejected", "Deprecated", "Su
 - 2026-11-30: Provisional; reading and validating the file is built (#3).
 - 2026-12-01: Decision records what the build settled: type checks,
   required keys, nearest file wins.
+- 2026-12-01: glob rules settled by the tests for places: git's pathspec
+  `glob` magic, anchored at the root; place labels checked at load.
