@@ -1,11 +1,10 @@
 """Checks on one document."""
 
-import re
 from collections.abc import Mapping
 from datetime import date
 from pathlib import Path
 
-from doclife.frontmatter import Field
+from doclife.frontmatter import Field, parse_date
 from doclife.globs import glob_match
 from doclife.rules import (
     CREATED_AFTER_MODIFIED,
@@ -31,7 +30,6 @@ from doclife.settings import Settings, TypeRules
 FIXED_DATES = ("date_created", "date_modified")  # every document has both
 REVIEW_NEVER = "never"  # last_reviewed for a document not yet reviewed
 # date.fromisoformat alone also takes 20260105 and, from 3.11, more forms.
-ISO_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 
 
 def check_fields(
@@ -165,7 +163,7 @@ def check_dates(
             if key in FIXED_DATES:
                 add(MISSING_DATE, f"{key!r} missing", field.line if field else 1)
             continue
-        dates[key] = _parse_date(field.value)
+        dates[key] = parse_date(field.value)
         if dates[key] is None:
             add(INVALID_DATE, f"{key} {field.value!r} is not YYYY-MM-DD", field.line)
 
@@ -186,7 +184,7 @@ def check_dates(
 
     reviewed = fields.get("last_reviewed")
     if reviewed and reviewed.value and reviewed.value != REVIEW_NEVER:
-        reviewed_on = _parse_date(reviewed.value)
+        reviewed_on = parse_date(reviewed.value)
         if reviewed_on is None:
             add(
                 INVALID_LAST_REVIEWED,
@@ -200,12 +198,3 @@ def check_dates(
                 reviewed.line,
             )
     return diagnostics
-
-
-def _parse_date(value: str) -> date | None:
-    if not ISO_DATE.fullmatch(value):
-        return None
-    try:
-        return date.fromisoformat(value)
-    except ValueError:  # a day that doesn't exist, such as 2026-02-30
-        return None

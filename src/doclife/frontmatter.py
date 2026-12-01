@@ -4,9 +4,12 @@ Not YAML: only top-level pairs are read, so doclife needs no parser outside
 the standard library. Indented, comment and bare lines are skipped.
 """
 
+import re
 from dataclasses import dataclass
+from datetime import date
 
 DELIMITER = "---"
+ISO_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 
 
 @dataclass(frozen=True)
@@ -28,3 +31,13 @@ def parse_frontmatter(text: str) -> dict[str, Field] | None:
         if colon and key and not key.startswith((" ", "\t", "#")):
             fields[key.strip()] = Field(value.strip().strip("\"'"), number)
     return None
+
+
+def parse_date(value: str) -> date | None:
+    """A YYYY-MM-DD date, or None for anything else."""
+    if not ISO_DATE.fullmatch(value):
+        return None
+    try:
+        return date.fromisoformat(value)
+    except ValueError:  # a day that doesn't exist, such as 2026-02-30
+        return None
