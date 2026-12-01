@@ -5,13 +5,13 @@ tags: [settings, configuration, toml]
 date: 2026-11-27
 date_created: 2026-11-27
 date_modified: 2026-11-27
-status: Proposed
+status: Provisional
 ---
 
 # ADR-001: Each Repo's Rules in a `doclife.toml`
 
 ## Status
-Proposed
+Provisional
 
 ## Context
 
@@ -127,3 +127,4 @@ statuses = ["Proposed", "Provisional", "Accepted", "Rejected", "Deprecated", "Su
 ## Revisions
 
 - 2026-11-27: written.
+- 2026-11-30: Provisional; reading and validating the file is built (#3).
