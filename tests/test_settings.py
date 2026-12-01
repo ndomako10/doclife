@@ -178,3 +178,18 @@ class TestPlaceRules:
     def test_given_an_invalid_glob_names_the_key(self, tmp_path, text, key):
         with pytest.raises(SettingsError, match=re.escape(key)):
             load_settings(write_settings(tmp_path, text))
+
+
+class TestDateFields:
+    def test_given_dates_for_a_type_reads_them(self, tmp_path):
+        text = '[types.adr]\nrequired = ["date"]\ndates = ["date"]\n'
+
+        settings = load_settings(write_settings(tmp_path, text))
+
+        assert settings.types["adr"].dates == ("date",)
+
+    def test_given_dates_that_are_not_a_list_of_strings_names_the_key(self, tmp_path):
+        text = '[types.adr]\ndates = "date"\n'
+
+        with pytest.raises(SettingsError, match=re.escape("types.adr.dates")):
+            load_settings(write_settings(tmp_path, text))

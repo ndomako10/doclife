@@ -31,6 +31,7 @@ class Place:
 class TypeRules:
     review: bool = False
     required: tuple[str, ...] = ()
+    dates: tuple[str, ...] = ()  # a YYYY-MM-DD date whenever set
 
 
 @dataclass(frozen=True)
@@ -65,7 +66,11 @@ _TOP = {
 }
 _LABEL = {"field": (_STRING, True), "values": (_STRINGS, True)}
 _PLACE = {"path": (_STRING, True), "types": (_STRINGS, True), "label": (_STRING, False)}
-_TYPE = {"review": (_BOOLEAN, False), "required": (_STRINGS, False)}
+_TYPE = {
+    "review": (_BOOLEAN, False),
+    "required": (_STRINGS, False),
+    "dates": (_STRINGS, False),
+}
 _ADR = {
     "path": (_STRING, True),
     "index": (_STRING, False),
