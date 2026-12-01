@@ -17,23 +17,17 @@ def last_commit_dates(root: Path) -> dict[str, date]:
     The author date, which survives a rebase. Paths are left unquoted so
     names outside ASCII come back as they are.
     """
-    command = [
-        "git",
-        "-c",
-        "core.quotePath=false",
-        "log",
-        f"--format={COMMIT_MARK}%as",
-        "--name-only",
-    ]
-    try:
-        log = subprocess.run(
-            command, cwd=root, capture_output=True, text=True, check=True
-        ).stdout
-    except FileNotFoundError as error:
-        raise GitError("git is not installed or not on PATH") from error
-    except subprocess.CalledProcessError as error:
-        raise GitError(error.stderr.strip() or str(error)) from error
-
+    log = _git(
+        [
+            "git",
+            "-c",
+            "core.quotePath=false",
+            "log",
+            f"--format={COMMIT_MARK}%as",
+            "--name-only",
+        ],
+        root,
+    )
     dates: dict[str, date] = {}
     current: date | None = None
     for line in log.splitlines():
@@ -42,3 +36,22 @@ def last_commit_dates(root: Path) -> dict[str, date]:
         elif line and current is not None:
             dates.setdefault(line, current)  # newest first, so the first wins
     return dates
+
+
+def tracked_files(root: Path) -> list[str]:
+    """Every tracked file's path from the repo root (ADR-002).
+
+    NUL-separated, so git leaves names outside ASCII unquoted.
+    """
+    return [path for path in _git(["git", "ls-files", "-z"], root).split("\0") if path]
+
+
+def _git(command: list[str], root: Path) -> str:
+    try:
+        return subprocess.run(
+            command, cwd=root, capture_output=True, encoding="utf-8", check=True
+        ).stdout
+    except FileNotFoundError as error:
+        raise GitError("git is not installed or not on PATH") from error
+    except subprocess.CalledProcessError as error:
+        raise GitError(error.stderr.strip() or str(error)) from error

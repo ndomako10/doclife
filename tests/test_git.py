@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 import pytest
 
-from doclife.git import GitError, last_commit_dates
+from doclife.git import GitError, last_commit_dates, tracked_files
 
 ROOT = Path("/repo")
 
@@ -56,3 +56,27 @@ class TestLastCommitDates:
             pytest.raises(GitError, match="git"),
         ):
             last_commit_dates(ROOT)
+
+
+class TestTrackedFiles:
+    def test_returns_each_tracked_path_from_the_repo_root(self):
+        with run_returning("docs/a.md\0docs/café.md\0README.md\0") as run:
+            files = tracked_files(ROOT)
+
+        assert files == ["docs/a.md", "docs/café.md", "README.md"]
+        assert run.call_args.args[0] == ["git", "ls-files", "-z"]
+        assert run.call_args.kwargs["cwd"] == ROOT
+
+    def test_given_an_empty_repo_returns_nothing(self):
+        with run_returning(""):
+            assert tracked_files(ROOT) == []
+
+    def test_given_a_folder_that_is_not_a_git_repo_raises_a_git_error(self):
+        failure = subprocess.CalledProcessError(
+            128, ["git"], stderr="fatal: not a git repository"
+        )
+        with (
+            patch("doclife.git.subprocess.run", side_effect=failure),
+            pytest.raises(GitError, match="not a git repository"),
+        ):
+            tracked_files(ROOT)
