@@ -17,7 +17,10 @@ number of repos first.
   than its last commit.
 - List documents whose `last_reviewed` is `never` or older than a set
   period, for policies, runbooks and other documents that go stale.
-- Check Architecture Decision Records: numbering, status and the index.
+- Check numbered documents such as Architecture Decision Records: ids,
+  statuses and the index.
+- Switch any rule off for the repo, for files matching a glob, or with a
+  comment in one document's frontmatter.
 
 Each repo's folders, types and periods go in a settings file. It has no
 runtime dependencies beyond Python 3.11 or newer.
