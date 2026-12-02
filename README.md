@@ -87,10 +87,19 @@ is in [ADR-001](docs/ADRs/ADR-001-settings-in-a-doclife-toml.md).
 | `doclife check [PATH...]` | Reports problems in the given documents, or in every tracked one. `--output-format text\|json\|github` |
 | `doclife stamp PATH...` | Sets `date_modified` to today in the given documents. |
 | `doclife review-due` | Lists documents due for review. `--exit-zero` to report without failing. |
+| `doclife next-id TYPE` | Prints the next free id for a numbered type, such as `ADR-012`. |
 | `doclife rule CODE\|NAME` | Explains a rule, such as `doclife rule DL304` or `doclife rule modified-before-commit`. |
 
 Each exits 0 when all is well, 1 when it finds problems or documents due
 for review, and 2 when it can't run, such as with no `doclife.toml`.
+
+`next-id` gives one more than the highest id in use, never a gap left by a
+deleted document. An id counts as in use in a document of that type in the
+working tree, added or not, in the type's index, or on any local or
+remote-tracking branch, so two branches don't take the same number. When
+the highest is only on another branch, it says which on stderr; stdout is
+the id alone, for scripts. It exits 2 when every id the pattern allows is
+taken.
 
 To switch a rule off in one document, add a comment to its frontmatter:
 
