@@ -5,13 +5,13 @@ tags: [settings, ids, references, statuses, rules]
 date: 2026-12-02
 date_created: 2026-12-02
 date_modified: 2026-12-02
-status: Proposed
+status: Provisional
 ---
 
 # ADR-006: References Between Documents by Id
 
 ## Status
-Proposed
+Provisional
 
 ## Context
 
@@ -94,10 +94,6 @@ ADR-002, it adds rather than changes, and needs no major version.
   pattern found in those fields must resolve (DL505). It is built when an
   adopting repo has a field such as `supersedes` or `related`; none does
   today.
-- **A document that names itself,** such as ADR-007 "Superseded by
-  ADR-007". It's one comparison in the same check, and would be a DL5xx
-  reference rule. It is settled when the status form is built: include
-  it, or leave it until someone asks.
 - **References across types (layer 3).** An incident record citing an
   ADR needs the id pattern to say which type it points to, and two types
   may share a pattern today. Settled when a repo cites across types, by
@@ -128,6 +124,10 @@ ADR-002, it adds rather than changes, and needs no major version.
 - **Reporting it as DL505.** Turned down: DL505 means the id named
   doesn't exist, which is a different fault with a different fix.
   Separate codes can be switched off separately.
+- **Reporting a document that names itself,** such as ADR-007
+  "Superseded by ADR-007", with the status form. It's one comparison in
+  the same check, but beyond what #39 asks, and no adopting repo has hit
+  it. Left until someone asks; it would be a new DL5xx reference rule.
 - **Building every layer now.** Turned down: no adopting repo has a
   reference field other than `status`, cross-type citations or two-way
   relationships. Each layer adds to the settings, so it can wait for a
@@ -147,3 +147,6 @@ ADR-002, it adds rather than changes, and needs no major version.
 
 - 2026-12-02: written; references by id as the frame, the status form
   built under #39, and DL508 for a missing reference.
+- 2026-12-02: Provisional; the status form and DL508 are built (#39). A
+  document naming itself moves from Open questions to Alternatives
+  considered, left until someone asks.

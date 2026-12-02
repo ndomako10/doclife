@@ -9,4 +9,4 @@ Why doclife is built the way it is.
 | [ADR-003](ADR-003-pre-commit-hooks-by-rev-or-hash-locked.md) | Pre-commit Hooks by Rev, or a Hash-Locked Install | Proposed |
 | [ADR-004](ADR-004-releases-from-a-tag-with-trusted-publishing.md) | Releases from a Tag, with Trusted Publishing | Proposed |
 | [ADR-005](ADR-005-file-name-patterns-for-a-type.md) | File-Name Patterns for a Type | Provisional |
-| [ADR-006](ADR-006-references-between-documents-by-id.md) | References Between Documents by Id | Proposed |
+| [ADR-006](ADR-006-references-between-documents-by-id.md) | References Between Documents by Id | Provisional |
