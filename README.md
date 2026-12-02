@@ -5,31 +5,101 @@ type and its created, modified and last-reviewed dates. A pre-commit hook
 stamps the modified date, a checker enforces the rest, and a report lists
 documents due for review.
 
-**Status: pre-alpha.** Nothing is released yet. It is being extracted from
-a checker that has run in one repo for some time, and is built for a small
-number of repos first.
+**Status: alpha.** 0.1.0 is the first release. Until 1.0, new versions add
+to the settings and frontmatter fields rather than change them
+([ADR-002](docs/ADRs/ADR-002-behave-like-git-and-linters.md)).
 
-## What it will do
+## What it does
 
-- Check that each document has the fields its type requires, and that
+- Checks that each document has the fields its type requires, and that
   each folder holds only the types allowed there. A folder that allows one
   type supplies it, so its documents needn't write `type`.
-- Stamp `date_modified` on commit, and fail when a document's date is older
-  than its last commit.
-- List documents whose `last_reviewed` is `never` or older than a set
+- Stamps `date_modified` on commit, and fails when a document's date is
+  older than its last commit.
+- Lists documents whose `last_reviewed` is `never` or older than a set
   period, for policies, runbooks and other documents that go stale.
-- Check numbered documents such as Architecture Decision Records: ids,
+- Checks numbered documents such as Architecture Decision Records: ids,
   statuses and the index.
-- Switch any rule off for the repo, for files matching a glob, or with a
+- Switches any rule off for the repo, for files matching a glob, or with a
   comment in one document's frontmatter.
-- Write problems as text, JSON, or GitHub annotations that show on the
-  changed lines of a pull request:
-  `doclife check --output-format github`.
-- Explain any rule, with how to fix it and switch it off:
-  `doclife rule DL304` or `doclife rule modified-before-commit`.
+- Writes problems as text, JSON, or GitHub annotations that show on the
+  changed lines of a pull request.
+- Explains any rule, with how to fix it and switch it off.
 
-Each repo's folders, types and periods go in a settings file. It has no
-runtime dependencies beyond Python 3.11 or newer.
+It needs Python 3.11 or newer, and has no other dependencies.
+
+## Install
+
+```bash
+pipx install doclife      # or: uv tool install doclife
+```
+
+To run it in pre-commit, see [below](#as-a-pre-commit-hook); pre-commit
+installs it for you.
+
+## A document
+
+```markdown
+---
+type: runbook
+date_created: 2026-01-15
+date_modified: 2026-03-02
+last_reviewed: never
+---
+
+# Restoring the database
+```
+
+Every document has a `type`, `date_created` and `date_modified`, as
+`YYYY-MM-DD` dates. A type that's reviewed also needs `last_reviewed`: a
+date, or `never`. doclife reads the frontmatter's simple `key: value`
+lines; it isn't a YAML parser.
+
+## Settings
+
+A `doclife.toml` at the repo root says which files are documents and what
+rules each type has. doclife finds it by walking up from the current
+folder, as git finds `.git`; without one, it stops with an error rather
+than guess. A small example:
+
+```toml
+include = ["docs/**/*.md"]
+exclude = ["**/README.md"]
+review-after-days = 365
+
+[[places]]
+path = "docs/runbooks/**"
+types = ["runbook"]          # one type: documents here needn't write it
+
+[types.runbook]
+review = true                # needs last_reviewed; due after 365 days
+```
+
+Only `include` is required. Unknown keys and values of the wrong kind are
+errors, so a typo can't switch a check off unnoticed. The full format,
+with labels, numbered types, statuses, indexes and switching rules off,
+is in [ADR-001](docs/ADRs/ADR-001-settings-in-a-doclife-toml.md).
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `doclife check [PATH...]` | Reports problems in the given documents, or in every tracked one. `--output-format text\|json\|github` |
+| `doclife stamp PATH...` | Sets `date_modified` to today in the given documents. |
+| `doclife review-due` | Lists documents due for review. `--exit-zero` to report without failing. |
+| `doclife rule CODE\|NAME` | Explains a rule, such as `doclife rule DL304` or `doclife rule modified-before-commit`. |
+
+Each exits 0 when all is well, 1 when it finds problems or documents due
+for review, and 2 when it can't run, such as with no `doclife.toml`.
+
+To switch a rule off in one document, add a comment to its frontmatter:
+
+```markdown
+---
+# doclife: ignore DL304
+type: runbook
+---
+```
 
 ## As a pre-commit hook
 
@@ -39,7 +109,7 @@ Stamp, then check, the Markdown documents each commit changes. List
 ```yaml
 repos:
   - repo: https://github.com/ndomako10/doclife
-    rev: <commit SHA>  # pre-commit autoupdate --freeze
+    rev: v0.1.0  # or a commit SHA: pre-commit autoupdate --freeze
     hooks:
       - id: doclife-stamp
       - id: doclife-check
@@ -69,27 +139,11 @@ repos:
         types: [markdown]
 ```
 
-## Development
+## Contributing
 
-```bash
-uv venv --python 3.12 .venv
-uv pip install --python .venv/Scripts/python.exe --require-hashes -r requirements-dev.txt
-uv pip install --python .venv/Scripts/python.exe --no-deps --no-build-isolation -e .
-pre-commit install
-.venv/Scripts/python.exe -m pytest
-```
-
-On Linux or macOS, the venv's programs are in `.venv/bin/`.
-
-`requirements-dev.txt` is compiled with hashes from `requirements-dev.in`;
-the command is in its header. Decisions are in [docs/ADRs](docs/ADRs/README.md).
-
-A release is a `chore(release): X.Y.Z` commit that sets the version and
-regenerates `CHANGELOG.md` with git-cliff, then an annotated tag `vX.Y.Z`
-whose message is that version's changelog section. Pushing the tag runs
-`.github/workflows/release.yml`, which waits for the owner's approval
-before publishing to PyPI
-([ADR-004](docs/ADRs/ADR-004-releases-from-a-tag-with-trusted-publishing.md)).
+See [CONTRIBUTING.md](CONTRIBUTING.md) for setting up, how changes are
+made, and how releases are published. Decisions are in
+[docs/ADRs](docs/ADRs/README.md).
 
 ## License
 
