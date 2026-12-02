@@ -7,13 +7,23 @@ from unittest.mock import patch
 
 import pytest
 
-from doclife.git import GitError, last_commit_dates, repo_prefix, tracked_files
+from doclife.git import (
+    GitError,
+    files_on_branches,
+    last_commit_dates,
+    read_blobs,
+    repo_prefix,
+    tracked_files,
+    working_tree_files,
+)
 
 ROOT = Path("/repo")
 
 
 def run_returning(stdout: str):
-    completed = subprocess.CompletedProcess(args=[], returncode=0, stdout=stdout)
+    completed = subprocess.CompletedProcess(
+        args=[], returncode=0, stdout=stdout.encode()
+    )
     return patch("doclife.git.subprocess.run", return_value=completed)
 
 
@@ -43,7 +53,7 @@ class TestLastCommitDates:
 
     def test_given_a_folder_that_is_not_a_git_repo_raises_a_git_error(self):
         failure = subprocess.CalledProcessError(
-            128, ["git"], stderr="fatal: not a git repository"
+            128, ["git"], stderr=b"fatal: not a git repository"
         )
         with (
             patch("doclife.git.subprocess.run", side_effect=failure),
@@ -74,7 +84,7 @@ class TestTrackedFiles:
 
     def test_given_a_folder_that_is_not_a_git_repo_raises_a_git_error(self):
         failure = subprocess.CalledProcessError(
-            128, ["git"], stderr="fatal: not a git repository"
+            128, ["git"], stderr=b"fatal: not a git repository"
         )
         with (
             patch("doclife.git.subprocess.run", side_effect=failure),
@@ -128,7 +138,7 @@ class TestRepoPrefix:
 
     def test_given_a_folder_that_is_not_a_git_repo_raises_a_git_error(self):
         failure = subprocess.CalledProcessError(
-            128, ["git"], stderr="fatal: not a git repository"
+            128, ["git"], stderr=b"fatal: not a git repository"
         )
         with (
             patch("doclife.git.subprocess.run", side_effect=failure),
@@ -146,3 +156,85 @@ class TestInANewRepo:
         subprocess.run(["git", "add", "a.md"], cwd=git_repo, check=True)
 
         assert last_commit_dates(git_repo) == {}
+
+
+class TestWorkingTreeFiles:
+    def test_asks_git_for_tracked_and_untracked_files_it_does_not_ignore(self):
+        with run_returning("docs/new.md\0docs/café.md\0") as run:
+            files = working_tree_files(ROOT)
+
+        assert files == ["docs/new.md", "docs/café.md"]
+        assert run.call_args.args[0] == [
+            "git",
+            "ls-files",
+            "-z",
+            "--cached",
+            "--others",
+            "--exclude-standard",
+        ]
+        assert run.call_args.kwargs["cwd"] == ROOT
+
+
+def git(root, *args: str) -> None:
+    subprocess.run(["git", *args], cwd=root, check=True, capture_output=True)
+
+
+class TestOtherBranches:
+    """Real git: ids taken on another branch count as in use (#24)."""
+
+    def test_lists_the_files_on_each_local_branch(self, git_repo):
+        commit(git_repo, {"a.md": "a\n"})
+        git(git_repo, "switch", "-q", "-c", "feature")
+        commit(git_repo, {"b.md": "b\n"})
+        git(git_repo, "switch", "-q", "-")
+
+        branches = files_on_branches(git_repo)
+
+        assert sorted(branches["feature"]) == ["a.md", "b.md"]
+        assert "b.md" not in next(v for k, v in branches.items() if k != "feature")
+
+    def test_lists_remote_tracking_branches_but_not_a_remotes_head(self, git_repo):
+        commit(git_repo, {"a.md": "a\n"})
+        git(git_repo, "update-ref", "refs/remotes/origin/feature", "HEAD")
+        git(
+            git_repo,
+            "symbolic-ref",
+            "refs/remotes/origin/HEAD",
+            "refs/remotes/origin/feature",
+        )
+
+        branches = files_on_branches(git_repo)
+
+        assert list(branches["origin/feature"]) == ["a.md"]
+        assert "origin/HEAD" not in branches
+        assert "origin" not in branches
+
+    def test_from_a_subfolder_lists_only_its_files_with_paths_from_there(
+        self, git_repo
+    ):
+        commit(git_repo, {"cfg/docs/a.md": "a\n", "top.md": "top\n"})
+        git(git_repo, "branch", "feature")
+
+        assert list(files_on_branches(git_repo / "cfg")["feature"]) == ["docs/a.md"]
+
+    def test_before_the_first_commit_returns_nothing(self, git_repo):
+        assert files_on_branches(git_repo) == {}
+
+    def test_reads_each_files_text_as_it_is_on_a_branch(self, git_repo):
+        commit(git_repo, {"cfg/a.md": "old\n", "cfg/b.md": "b\n"})
+        git(git_repo, "branch", "feature")
+        commit(git_repo, {"cfg/a.md": "new\n"})
+        files = files_on_branches(git_repo / "cfg")["feature"]
+
+        texts = read_blobs(git_repo / "cfg", files.values())
+
+        assert {path: texts[oid] for path, oid in files.items()} == {
+            "a.md": "old\n",
+            "b.md": "b\n",
+        }
+
+    def test_given_nothing_to_read_does_not_run_git(self):
+        with run_returning("") as run:
+            assert read_blobs(ROOT, []) == {}
+
+        run.assert_not_called()

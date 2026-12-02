@@ -2,16 +2,24 @@
 
 import argparse
 import sys
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from datetime import date
 from importlib.metadata import version
 from pathlib import Path
 
-from doclife.check import check_documents
+from doclife.check import check_documents, parse_documents
 from doclife.files import is_document
 from doclife.frontmatter import parse_frontmatter
-from doclife.git import GitError, last_commit_dates, repo_prefix, tracked_files
-from doclife.ids import index_files, needs_every_document
+from doclife.git import (
+    GitError,
+    files_on_branches,
+    last_commit_dates,
+    read_blobs,
+    repo_prefix,
+    tracked_files,
+    working_tree_files,
+)
+from doclife.ids import file_id, index_files, needs_every_document, next_free_id
 from doclife.names import comparable
 from doclife.output import FORMATS, render, shown
 from doclife.review import review_due
@@ -76,6 +84,12 @@ def main(argv: Sequence[str] | None = None, *, today: date | None = None) -> int
         action="store_true",
         help="exit 0 even when documents are due",
     )
+    next_free = commands.add_parser(
+        "next-id",
+        parents=[configured],
+        help="print the next free id for a numbered type",
+    )
+    next_free.add_argument("type", metavar="TYPE")
     rule = commands.add_parser("rule", help="explain a rule, by its code or name")
     rule.add_argument("selector", metavar="CODE|NAME")
     args = parser.parse_args(argv)
@@ -91,10 +105,52 @@ def main(argv: Sequence[str] | None = None, *, today: date | None = None) -> int
             return _check(args.paths, settings, root, today, args.output_format)
         if args.command == "stamp":
             return _stamp(args.paths, settings, root, today)
+        if args.command == "next-id":
+            return _next_id(args.type, settings, root)
         return _review_due(settings, root, today, args.exit_zero)
     except (SettingsError, GitError, _Failure) as error:
         print(f"doclife: {error}", file=sys.stderr)
         return EXIT_ERROR
+
+
+def _next_id(kind: str, settings: Settings, root: Path) -> int:
+    """Print one past the highest id the type uses in the working tree, its
+    index or any branch (#24). An id taken only on another branch is named
+    on stderr, so stdout stays the id alone for scripts."""
+    rules = settings.types.get(kind)
+    if rules is None:
+        raise _Failure(f"no type {kind!r} in the settings")
+    if not rules.id:
+        raise _Failure(f"type {kind!r} has no id")
+
+    def numbered(paths: Iterable[str]) -> list[str]:
+        return [p for p in paths if is_document(p, settings) and file_id(p, rules)]
+
+    listed = working_tree_files(root)
+    here = parse_documents(_documents(root, settings, numbered(listed)), settings)
+    index = ""
+    if rules.index:
+        index = _read_indexes(root, {rules.index}, listed).get(rules.index, "")
+    on_branches = {
+        branch: {path: files[path] for path in numbered(files)}
+        for branch, files in files_on_branches(root).items()
+    }
+    oids = (oid for files in on_branches.values() for oid in files.values())
+    blobs = read_blobs(root, oids)
+    branches = {
+        branch: parse_documents(
+            {path: blobs[oid] for path, oid in files.items()}, settings
+        )
+        for branch, files in on_branches.items()
+    }
+    try:
+        found, elsewhere = next_free_id(kind, rules, here, index, branches)
+    except ValueError as error:
+        raise _Failure(str(error)) from None
+    print(found)
+    if elsewhere:
+        print("{} is taken on {}".format(*elsewhere), file=sys.stderr)
+    return EXIT_OK
 
 
 def _rule(selector: str) -> int:
@@ -116,15 +172,8 @@ def _check(
     tracked = []
     if not paths or needs_every_document(settings.types):  # always, with an index
         tracked = tracked_files(root)
-        texts = _tracked_documents(root, settings, tracked) | texts  # given: new
-    indexes = {}
-    if wanted := index_files(settings.types):
-        # The settings may spell an accented name in another form than git.
-        by_form = {comparable(name): name for name in tracked}
-        for name in wanted:
-            found = name if (root / name).is_file() else by_form.get(comparable(name))
-            if found:
-                indexes[name] = _read(root, found)
+        texts = _documents(root, settings, tracked) | texts  # given: new
+    indexes = _read_indexes(root, index_files(settings.types), tracked)
     diagnostics = check_documents(
         texts, settings, today, last_commit_dates(root), indexes, report=report
     )
@@ -146,9 +195,7 @@ def _stamp(paths: list[Path], settings: Settings, root: Path, today: date) -> in
 def _review_due(settings: Settings, root: Path, today: date, exit_zero: bool) -> int:
     documents = [
         (name, parse_frontmatter(text))
-        for name, text in _tracked_documents(
-            root, settings, tracked_files(root)
-        ).items()
+        for name, text in _documents(root, settings, tracked_files(root)).items()
     ]
     due = review_due(documents, settings, today)
     for entry in due:
@@ -182,15 +229,26 @@ def _given_documents(
     return documents
 
 
-def _tracked_documents(
-    root: Path, settings: Settings, tracked: list[str]
-) -> dict[str, str]:
-    """Each tracked document's text, by its path from the root."""
+def _documents(root: Path, settings: Settings, names: list[str]) -> dict[str, str]:
+    """The text of each document git listed, by its path from the root."""
     return {
         name: _read(root, name)
-        for name in tracked
+        for name in names
         if is_document(name, settings) and (root / name).is_file()  # not deleted
     }
+
+
+def _read_indexes(root: Path, wanted: set[str], listed: list[str]) -> dict[str, str]:
+    """Each wanted index file's text, by its name in the settings; an index
+    that doesn't exist is left out."""
+    # The settings may spell an accented name in another form than git.
+    by_form = {comparable(name): name for name in listed}
+    indexes = {}
+    for name in wanted:
+        found = name if (root / name).is_file() else by_form.get(comparable(name))
+        if found:
+            indexes[name] = _read(root, found)
+    return indexes
 
 
 def _read(root: Path, name: str) -> str:

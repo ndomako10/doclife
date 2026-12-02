@@ -17,6 +17,18 @@ from doclife.rules import UNKNOWN_RULE, Diagnostic, Rule, select_rules
 from doclife.settings import Settings
 
 
+def parse_documents(
+    texts: Mapping[str, str], settings: Settings
+) -> dict[str, Document]:
+    """Each document's frontmatter, with the type its place supplies."""
+    return {
+        name: Document(
+            text, with_supplied_type(name, parse_frontmatter(text), settings)
+        )
+        for name, text in texts.items()
+    }
+
+
 def check_documents(
     texts: Mapping[str, str],
     settings: Settings,
@@ -31,12 +43,7 @@ def check_documents(
     switch off. `texts` holds every document, keyed by its path from the
     repo root, since the id checks compare each one with the rest of its
     type."""
-    documents = {
-        name: Document(
-            text, with_supplied_type(name, parse_frontmatter(text), settings)
-        )
-        for name, text in texts.items()
-    }
+    documents = parse_documents(texts, settings)
     diagnostics = []
     ignored: dict[str, set[Rule]] = {}
     for name, document in documents.items():

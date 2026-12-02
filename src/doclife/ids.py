@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
 from doclife.frontmatter import Document, Field, first_h1
-from doclife.idpatterns import compile_id
+from doclife.idpatterns import compile_id, next_id
 from doclife.names import comparable
 from doclife.rules import (
     DUPLICATE_ID,
@@ -57,16 +57,7 @@ def check_ids(
     nothing. A document with no frontmatter or no type is left to `check`.
     """
     indexes = {name: comparable(text) for name, text in indexes.items()}
-    found = []
-    for path, document in documents.items():
-        fields, text = document.fields, document.text
-        kind = fields.get("type") if fields else None
-        rules = types.get(kind.value) if kind else None
-        if rules and (rules.id or rules.statuses or rules.index):
-            found.append(
-                _Document(path, kind.value, rules, fields, text, _id(path, rules))
-            )
-
+    found = list(_numbered(documents, types))
     owners: dict[tuple[str, str], list[str]] = defaultdict(list)
     for document in found:
         if document.id:
@@ -114,7 +105,8 @@ def _check(
             yield Diagnostic(path, NOT_IN_INDEX, f"not listed in {rules.index}")
 
 
-def _id(path: str, rules: TypeRules) -> str | None:
+def file_id(path: str, rules: TypeRules) -> str | None:
+    """The id a file name starts with, followed by - or the extension."""
     if not rules.id:
         return None
     name = PurePosixPath(path).name
@@ -122,3 +114,42 @@ def _id(path: str, rules: TypeRules) -> str | None:
     if match and name[match.end() :][:1] in ("-", "."):
         return match.group()
     return None
+
+
+def next_free_id(
+    kind: str,
+    rules: TypeRules,
+    here: Mapping[str, Document],
+    index: str,
+    branches: Mapping[str, Mapping[str, Document]],
+) -> tuple[str, tuple[str, str] | None]:
+    """One past the highest id the type uses here, in its index or on any
+    branch, and, when that highest id is taken only on a branch, the id and
+    the branch. ValueError when every id the pattern allows is taken."""
+    types = {kind: rules}
+    in_use = {document.id for document in _numbered(here, types) if document.id}
+    in_use |= set(compile_id(rules.id).findall(index))
+    elsewhere: dict[str, str] = {}  # an id taken on a branch, and the branch
+    for branch, documents in branches.items():
+        for document in _numbered(documents, types):
+            if document.id:
+                elsewhere.setdefault(document.id, branch)
+    every = in_use | elsewhere.keys()
+    found = next_id(rules.id, every)
+    highest = max(every, default="")  # one prefix and width: text order is numeric
+    if highest and highest not in in_use:
+        return found, (highest, elsewhere[highest])
+    return found, None
+
+
+def _numbered(
+    documents: Mapping[str, Document], types: Mapping[str, TypeRules]
+) -> Iterator[_Document]:
+    """The documents of types with an id, statuses or an index."""
+    for path, document in documents.items():
+        fields = document.fields
+        kind = fields.get("type") if fields else None
+        rules = types.get(kind.value) if kind else None
+        if rules and (rules.id or rules.statuses or rules.index):
+            id = file_id(path, rules)
+            yield _Document(path, kind.value, rules, fields, document.text, id)

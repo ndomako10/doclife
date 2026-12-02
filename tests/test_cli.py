@@ -418,6 +418,182 @@ class TestCheckCommand:
         assert main(["check", "docs/plan.md"], today=TODAY) == 0
 
 
+NUMBERED = """include = ["**/*.md"]
+exclude = ["**/README.md", "templates/**"]
+
+[types.adr]
+id = "ADR-NNN"
+index = "docs/ADRs/README.md"
+
+[types.note]
+id = "ADR-NNN"
+
+[types.plan]
+"""
+
+
+def numbered(kind: str, name: str) -> tuple[str, str]:
+    """A document of `kind` in docs/ADRs, its H1 the file's id."""
+    return f"docs/ADRs/{name}", f"---\ntype: {kind}\n---\n# {name[:7]}: A\n"
+
+
+def git(root, *args: str) -> None:
+    subprocess.run(["git", *args], cwd=root, check=True, capture_output=True)
+
+
+def committed(root, *documents: tuple[str, str]) -> None:
+    for name, text in documents:
+        write(root, name, text)
+    git(root, "add", "-A")
+    git(root, "commit", "-q", "-m", "docs")
+
+
+@pytest.fixture
+def numbered_repo(git_repo):
+    """A git repo whose settings give ADRs, and notes, an ADR-NNN id."""
+    write(git_repo, "doclife.toml", NUMBERED)
+    return git_repo
+
+
+class TestNextIdCommand:
+    """Real git: the ids in use come from the working tree, the type's
+    index and every branch (#24)."""
+
+    def test_given_ids_with_a_gap_prints_one_past_the_highest_and_exits_0(
+        self, numbered_repo, capsys
+    ):
+        committed(
+            numbered_repo,
+            numbered("adr", "ADR-001-retry.md"),
+            numbered("adr", "ADR-003-cache.md"),
+        )
+
+        assert main(["next-id", "adr"]) == 0
+        assert capsys.readouterr().out == "ADR-004\n"
+
+    def test_given_no_documents_of_the_type_prints_the_first_id(
+        self, numbered_repo, capsys
+    ):
+        assert main(["next-id", "adr"]) == 0
+        assert capsys.readouterr().out == "ADR-001\n"
+
+    def test_counts_a_document_not_yet_added(self, numbered_repo, capsys):
+        committed(numbered_repo, numbered("adr", "ADR-001-retry.md"))
+        write(numbered_repo, *numbered("adr", "ADR-002-cache.md"))
+
+        assert main(["next-id", "adr"]) == 0
+        assert capsys.readouterr().out == "ADR-003\n"
+
+    def test_counts_an_id_the_index_lists_whose_file_is_gone(
+        self, numbered_repo, capsys
+    ):
+        committed(
+            numbered_repo,
+            numbered("adr", "ADR-001-retry.md"),
+            ("docs/ADRs/README.md", "- ADR-001-retry.md\n- ADR-002-dropped.md\n"),
+        )
+
+        assert main(["next-id", "adr"]) == 0
+        assert capsys.readouterr().out == "ADR-003\n"
+
+    def test_leaves_out_another_type_that_shares_the_pattern(
+        self, numbered_repo, capsys
+    ):
+        committed(
+            numbered_repo,
+            numbered("adr", "ADR-001-retry.md"),
+            numbered("note", "ADR-007-aside.md"),
+        )
+
+        assert main(["next-id", "adr"]) == 0
+        assert capsys.readouterr().out == "ADR-002\n"
+
+    def test_leaves_out_a_file_that_is_not_a_document(self, numbered_repo, capsys):
+        committed(
+            numbered_repo,
+            numbered("adr", "ADR-001-retry.md"),
+            ("templates/ADR-999-template.md", "---\ntype: adr\n---\n# ADR-999: T\n"),
+        )
+
+        assert main(["next-id", "adr"]) == 0
+        assert capsys.readouterr().out == "ADR-002\n"
+
+    def test_counts_a_document_on_another_branch_and_names_it_on_stderr(
+        self, numbered_repo, capsys
+    ):
+        committed(numbered_repo, numbered("adr", "ADR-001-retry.md"))
+        git(numbered_repo, "switch", "-q", "-c", "feature")
+        committed(numbered_repo, numbered("adr", "ADR-002-cache.md"))
+        git(numbered_repo, "switch", "-q", "-")
+
+        assert main(["next-id", "adr"]) == 0
+        output = capsys.readouterr()
+        assert output.out == "ADR-003\n"
+        assert "ADR-002" in output.err
+        assert "feature" in output.err
+
+    def test_counts_a_document_on_a_remote_tracking_branch(self, numbered_repo, capsys):
+        committed(numbered_repo, numbered("adr", "ADR-001-retry.md"))
+        git(numbered_repo, "switch", "-q", "-c", "theirs")
+        committed(numbered_repo, numbered("adr", "ADR-002-cache.md"))
+        git(numbered_repo, "switch", "-q", "-")
+        git(numbered_repo, "update-ref", "refs/remotes/origin/theirs", "theirs")
+        git(numbered_repo, "branch", "-q", "-D", "theirs")
+
+        assert main(["next-id", "adr"]) == 0
+        output = capsys.readouterr()
+        assert output.out == "ADR-003\n"
+        assert "origin/theirs" in output.err
+
+    def test_on_another_branch_leaves_out_a_type_that_shares_the_pattern(
+        self, numbered_repo, capsys
+    ):
+        committed(numbered_repo, numbered("adr", "ADR-001-retry.md"))
+        git(numbered_repo, "switch", "-q", "-c", "feature")
+        committed(numbered_repo, numbered("note", "ADR-005-aside.md"))
+        git(numbered_repo, "switch", "-q", "-")
+
+        assert main(["next-id", "adr"]) == 0
+        assert capsys.readouterr().out == "ADR-002\n"
+
+    def test_when_the_highest_id_is_on_this_branch_says_nothing_on_stderr(
+        self, numbered_repo, capsys
+    ):
+        committed(numbered_repo, numbered("adr", "ADR-001-retry.md"))
+        git(numbered_repo, "branch", "feature")
+
+        assert main(["next-id", "adr"]) == 0
+        assert capsys.readouterr().err == ""
+
+    def test_given_a_type_the_settings_do_not_have_exits_2_and_says_so(
+        self, numbered_repo, capsys
+    ):
+        assert main(["next-id", "rfc"]) == 2
+        assert "rfc" in capsys.readouterr().err
+
+    def test_given_a_type_with_no_id_exits_2_and_says_so(self, numbered_repo, capsys):
+        assert main(["next-id", "plan"]) == 2
+        assert "plan" in capsys.readouterr().err
+
+    def test_when_every_id_is_taken_exits_2_and_says_so(self, numbered_repo, capsys):
+        committed(numbered_repo, numbered("adr", "ADR-999-last.md"))
+
+        assert main(["next-id", "adr"]) == 2
+        output = capsys.readouterr()
+        assert output.out == ""
+        assert "ADR-999" in output.err
+
+    def test_given_a_settings_file_reads_ids_only_from_its_folder(
+        self, numbered_repo, capsys
+    ):
+        write(numbered_repo, "cfg/doclife.toml", NUMBERED)
+        committed(numbered_repo, numbered("adr", "ADR-004-retry.md"))
+        git(numbered_repo, "branch", "feature")
+
+        assert main(["next-id", "adr", "--config", "cfg/doclife.toml"]) == 0
+        assert capsys.readouterr().out == "ADR-001\n"
+
+
 class TestRuleCommand:
     def test_given_a_code_prints_its_explanation_and_exits_0(self, repo, capsys):
         assert main(["rule", "DL102"]) == 0
