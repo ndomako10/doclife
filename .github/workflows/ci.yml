@@ -54,8 +54,9 @@ jobs:
           ruff check .
           ruff format --check .
 
-  # The oldest and newest supported Python, and Windows, where most of its
-  # users' hooks run.
+  # The oldest and newest supported Python, Windows, where most of its
+  # users' hooks run, and macOS, whose file systems may store accented
+  # file names decomposed (NFD).
   test:
     strategy:
       fail-fast: false
@@ -64,6 +65,7 @@ jobs:
           - { os: ubuntu-latest, python: "3.11" }
           - { os: ubuntu-latest, python: "3.14" }
           - { os: windows-latest, python: "3.14" }
+          - { os: macos-latest, python: "3.14" }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     defaults:
