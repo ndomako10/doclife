@@ -22,7 +22,10 @@ body = """
 {% endfor %}
 {% endfor %}\n
 """
-trim = true
+# Not trimmed, so the header keeps the blank line before the first version;
+# the postprocessor leaves one newline at the end of each version instead.
+trim = false
+postprocessors = [{ pattern = '\n+\z', replace = "\n" }]
 
 [git]
 conventional_commits = true
@@ -33,10 +36,10 @@ sort_commits = "oldest"
 # Only changes a user of the package would notice. Docs, tests, CI and
 # dependency chores are left out.
 commit_parsers = [
+  { message = '^(feat|fix)\(ci\)', skip = true },
   { message = "^feat", group = "<!-- 0 -->Added" },
   { message = "^fix", group = "<!-- 1 -->Fixed" },
   { message = "^perf", group = "<!-- 2 -->Changed" },
-  { message = "^refactor", group = "<!-- 2 -->Changed" },
   { message = "^revert", group = "<!-- 3 -->Removed" },
   { body = ".*security", group = "<!-- 4 -->Security" },
   { message = ".*", skip = true },
