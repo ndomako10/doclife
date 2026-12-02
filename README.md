@@ -31,6 +31,44 @@ number of repos first.
 Each repo's folders, types and periods go in a settings file. It has no
 runtime dependencies beyond Python 3.11 or newer.
 
+## As a pre-commit hook
+
+Stamp, then check, the Markdown documents each commit changes. List
+`doclife-stamp` first: hooks run in the order they're listed.
+
+```yaml
+repos:
+  - repo: https://github.com/ndomako10/doclife
+    rev: <commit SHA>  # pre-commit autoupdate --freeze
+    hooks:
+      - id: doclife-stamp
+      - id: doclife-check
+```
+
+A commit that stamps a file fails once, as pre-commit fails any hook that
+changes files; stage the stamped files and commit again.
+
+pre-commit installs a hook repo with pip, without hashes, fetching
+doclife's build backend from PyPI. A repo whose tools are installed with
+`--require-hashes` can install doclife the same way and run it as a local
+hook instead ([ADR-003](docs/ADRs/ADR-003-pre-commit-hooks-by-rev-or-hash-locked.md)):
+
+```yaml
+repos:
+  - repo: local
+    hooks:
+      - id: doclife-stamp
+        name: doclife stamp
+        entry: doclife stamp
+        language: system
+        types: [markdown]
+      - id: doclife-check
+        name: doclife check
+        entry: doclife check
+        language: system
+        types: [markdown]
+```
+
 ## Development
 
 ```bash
