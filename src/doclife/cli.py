@@ -13,6 +13,7 @@ from doclife.files import is_document
 from doclife.frontmatter import parse_frontmatter
 from doclife.git import GitError, last_commit_dates, tracked_files
 from doclife.ids import index_files, needs_every_document
+from doclife.names import comparable
 from doclife.review import review_due
 from doclife.settings import Settings, SettingsError, find_settings, load_settings
 from doclife.stamp import stamp_file
@@ -77,13 +78,18 @@ def _check(paths: list[Path], settings: Settings, root: Path, today: date) -> in
     if paths:
         report = {name for _, name in _given_documents(paths, settings, root)}
         texts = {name: _read(root, name) for name in report}
-    if not paths or needs_every_document(settings.types):
-        texts = _tracked_documents(root, settings) | texts  # given: not yet tracked
-    indexes = {
-        name: _read(root, name)
-        for name in index_files(settings.types)
-        if (root / name).is_file()
-    }
+    tracked = []
+    if not paths or needs_every_document(settings.types):  # always, with an index
+        tracked = tracked_files(root)
+        texts = _tracked_documents(root, settings, tracked) | texts  # given: new
+    indexes = {}
+    if wanted := index_files(settings.types):
+        # The settings may spell an accented name in another form than git.
+        by_form = {comparable(name): name for name in tracked}
+        for name in wanted:
+            found = name if (root / name).is_file() else by_form.get(comparable(name))
+            if found:
+                indexes[name] = _read(root, found)
     diagnostics = check_documents(
         texts, settings, today, last_commit_dates(root), indexes, report=report
     )
@@ -106,7 +112,9 @@ def _stamp(paths: list[Path], settings: Settings, root: Path, today: date) -> in
 def _review_due(settings: Settings, root: Path, today: date, exit_zero: bool) -> int:
     documents = [
         (name, parse_frontmatter(text))
-        for name, text in _tracked_documents(root, settings).items()
+        for name, text in _tracked_documents(
+            root, settings, tracked_files(root)
+        ).items()
     ]
     due = review_due(documents, settings, today)
     for entry in due:
@@ -140,11 +148,13 @@ def _given_documents(
     return documents
 
 
-def _tracked_documents(root: Path, settings: Settings) -> dict[str, str]:
+def _tracked_documents(
+    root: Path, settings: Settings, tracked: list[str]
+) -> dict[str, str]:
     """Each tracked document's text, by its path from the root."""
     return {
         name: _read(root, name)
-        for name in tracked_files(root)
+        for name in tracked
         if is_document(name, settings) and (root / name).is_file()  # not deleted
     }
 

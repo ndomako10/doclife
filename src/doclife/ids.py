@@ -12,6 +12,7 @@ from pathlib import Path, PurePosixPath
 
 from doclife.frontmatter import Document, Field, first_h1
 from doclife.idpatterns import compile_id
+from doclife.names import comparable
 from doclife.rules import (
     DUPLICATE_ID,
     INVALID_ID,
@@ -55,6 +56,7 @@ def check_ids(
     `indexes` holds each index file's text; an index missing from it lists
     nothing. A document with no frontmatter or no type is left to `check`.
     """
+    indexes = {name: comparable(text) for name, text in indexes.items()}
     found = []
     for path, document in documents.items():
         fields, text = document.fields, document.text
@@ -106,7 +108,7 @@ def _check(
                 yield Diagnostic(path, UNKNOWN_REFERENCE, message, status.line)
 
     if rules.index:
-        name = re.escape(PurePosixPath(document.path).name)
+        name = re.escape(comparable(PurePosixPath(document.path).name))
         listed = rf"(?<![\w.-]){name}(?![\w.-])"  # not inside a longer name
         if not re.search(listed, indexes.get(rules.index, "")):
             yield Diagnostic(path, NOT_IN_INDEX, f"not listed in {rules.index}")

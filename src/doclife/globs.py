@@ -9,13 +9,15 @@ Python 3.11 has no `glob.translate`, so patterns are translated here.
 import re
 from functools import cache
 
+from doclife.names import comparable
+
 ANY_FOLDERS = "**"
 
 
 @cache
 def compile_glob(pattern: str) -> re.Pattern[str]:
     """The pattern as a regex; ValueError when `**` isn't a whole folder."""
-    parts = pattern.split("/")
+    parts = comparable(pattern).split("/")
     if any(ANY_FOLDERS in part and part != ANY_FOLDERS for part in parts):
         raise ValueError(
             f"{pattern!r}: '**' must be a whole folder, as in docs/**/a.md"
@@ -34,7 +36,7 @@ def compile_glob(pattern: str) -> re.Pattern[str]:
 
 def glob_match(pattern: str, path: str) -> bool:
     """Whether a /-separated path relative to the repo root matches."""
-    return compile_glob(pattern).fullmatch(path) is not None
+    return compile_glob(pattern).fullmatch(comparable(path)) is not None
 
 
 def _segment(part: str) -> str:
