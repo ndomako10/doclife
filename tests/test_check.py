@@ -1,5 +1,6 @@
 """Running every check over a repo's documents."""
 
+from dataclasses import replace
 from datetime import date
 from pathlib import Path
 
@@ -26,10 +27,12 @@ def adr(number: str) -> str:
     return f"---\ntype: adr\n{DATES}---\n# ADR-{number}: Retry\n"
 
 
-def check(texts: dict[str, str], *, committed=None, report=None) -> list:
+def check(
+    texts: dict[str, str], *, committed=None, report=None, settings=SETTINGS
+) -> list:
     indexes = {INDEX: f"{A}\n{B}\n"}
     return check_documents(
-        texts, SETTINGS, TODAY, committed or {}, indexes, report=report
+        texts, settings, TODAY, committed or {}, indexes, report=report
     )
 
 
@@ -95,3 +98,71 @@ class TestDiagnosticPaths:
         [diagnostic] = check({"plan.md": PLAN})
 
         assert diagnostic.path == Path("plan.md")
+
+
+NO_OWNER = PLAN.replace("owner: sam\n", "")
+STALE = {"docs/plan.md": date(2026, 6, 10)}  # after the plan's date_modified
+
+
+def ignoring(*rules: str, per_file: dict | None = None) -> Settings:
+    return replace(
+        SETTINGS,
+        ignore=rules,
+        per_file_ignores={glob: tuple(r) for glob, r in (per_file or {}).items()},
+    )
+
+
+class TestIgnores:
+    def test_given_a_rule_ignored_in_settings_drops_it_everywhere(self):
+        texts = {"docs/plan.md": NO_OWNER, "docs/other.md": NO_OWNER}
+
+        assert check(texts, settings=ignoring("DL102")) == []
+
+    def test_given_a_rule_ignored_by_name_drops_it(self):
+        texts = {"docs/plan.md": NO_OWNER}
+
+        assert check(texts, settings=ignoring("missing-field")) == []
+
+    def test_given_a_group_ignored_drops_every_rule_in_it(self):
+        texts = {"docs/plan.md": NO_OWNER}
+
+        diagnostics = check(texts, committed=STALE, settings=ignoring("DL3"))
+
+        assert found(diagnostics) == [("docs/plan.md", "DL102")]
+
+    def test_given_per_file_ignores_drops_the_rule_only_where_the_glob_matches(self):
+        texts = {"docs/old/plan.md": NO_OWNER, "docs/plan.md": NO_OWNER}
+        settings = ignoring(per_file={"docs/old/**": ["DL102"]})
+
+        assert found(check(texts, settings=settings)) == [("docs/plan.md", "DL102")]
+
+    def test_given_an_ignore_comment_drops_the_rule_for_that_document_only(self):
+        excused = NO_OWNER.replace("---\n#", "# doclife: ignore DL102\n---\n#", 1)
+        texts = {"docs/excused.md": excused, "docs/plan.md": NO_OWNER}
+
+        assert found(check(texts)) == [("docs/plan.md", "DL102")]
+
+    def test_given_an_ignore_comment_drops_a_check_across_documents(self):
+        ignored = adr("001").replace("---\n#", "# doclife: ignore DL502\n---\n#", 1)
+        texts = {A: ignored, B: adr("001")}
+
+        assert found(check(texts)) == [(B, "DL502")]
+
+    def test_given_an_unknown_rule_in_an_ignore_comment_reports_it_at_its_line(self):
+        text = PLAN.replace("---\n#", "# doclife: ignore DL999\n---\n#", 1)
+
+        [diagnostic] = check({"docs/plan.md": text})
+
+        assert diagnostic.rule.code == "DL104"
+        assert diagnostic.rule.name == "unknown-rule"
+        assert diagnostic.line == 6
+        assert diagnostic.message == (
+            "'DL999' in doclife: ignore is not a rule code, name or group"
+        )
+
+    def test_given_a_rule_ignored_leaves_other_rules_on_the_same_document(self):
+        texts = {"docs/plan.md": NO_OWNER}
+
+        diagnostics = check(texts, committed=STALE, settings=ignoring("DL102"))
+
+        assert found(diagnostics) == [("docs/plan.md", "DL304")]

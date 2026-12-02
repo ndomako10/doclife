@@ -267,6 +267,16 @@ class TestCheckCommand:
         assert main(["check"], today=TODAY) == 0
         assert capsys.readouterr().out == ""
 
+    def test_when_the_settings_ignore_a_rule_exits_0_on_that_problem(
+        self, checked_repo, capsys
+    ):
+        settings = checked_repo / "doclife.toml"
+        settings.write_text('ignore = ["DL102"]\n' + CHECKED, encoding="utf-8")
+        write(checked_repo, "docs/plan.md", NO_OWNER)
+
+        assert main(["check"], today=TODAY) == 0
+        assert capsys.readouterr().out == ""
+
     def test_when_a_document_has_a_problem_prints_it_and_exits_1(
         self, checked_repo, capsys
     ):
