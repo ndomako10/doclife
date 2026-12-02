@@ -62,3 +62,8 @@ is that version's changelog section. Pushing the tag runs
 `.github/workflows/release.yml`, which builds and attests the package and
 waits for the maintainer's approval before publishing to PyPI
 ([ADR-004](docs/ADRs/ADR-004-releases-from-a-tag-with-trusted-publishing.md)).
+
+The README is also the project page on PyPI. Link to the repo's files
+with relative links, as on GitHub: the build rewrites them to the files at
+the tag (`.github/scripts/readme_links.py`), and CI fails on any link it
+can't rewrite.
