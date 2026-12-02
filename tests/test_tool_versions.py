@@ -23,9 +23,15 @@ class TestToolVersions:
         assert in_ci == re.findall(r"/gitleaks\n\s+rev: v(\S+)", PRE_COMMIT)
 
 
+WORKFLOWS = "".join(
+    p.read_text(encoding="utf-8")
+    for p in sorted((ROOT / ".github/workflows").glob("*.yml"))
+)
+
+
 class TestPythonInstalls:
-    @pytest.mark.parametrize("command", re.findall(r"pip install .*", CI))
-    def test_when_ci_installs_python_packages_nothing_unpinned_is_downloaded(
+    @pytest.mark.parametrize("command", re.findall(r"pip install .*", WORKFLOWS))
+    def test_when_a_workflow_installs_python_packages_nothing_unpinned_is_downloaded(
         self, command
     ):
         from_lock = "--require-hashes --only-binary :all:" in command
