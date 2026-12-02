@@ -21,6 +21,9 @@ number of repos first.
   statuses and the index.
 - Switch any rule off for the repo, for files matching a glob, or with a
   comment in one document's frontmatter.
+- Write problems as text, JSON, or GitHub annotations that show on the
+  changed lines of a pull request:
+  `doclife check --output-format github`.
 
 Each repo's folders, types and periods go in a settings file. It has no
 runtime dependencies beyond Python 3.11 or newer.
