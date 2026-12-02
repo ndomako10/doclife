@@ -19,7 +19,6 @@ from doclife.git import tracked_files
 TODAY = date(2026, 6, 15)
 COMPOSED = "caf\u00e9"  # the accent as one code point
 DECOMPOSED = "cafe\u0301"  # e, then a combining acute accent
-COMMITTED = "2026-06-01T12:00:00"
 DATES = "date_created: 2026-01-05\ndate_modified: 2026-06-01\n"
 
 SETTINGS = """include = ["**/*.md"]
@@ -40,23 +39,6 @@ required = ["owner"]
 
 def adr(name: str) -> str:
     return f"---\ntype: adr\n{DATES}---\n# {name[:7]}: Coffee\n"
-
-
-@pytest.fixture
-def git_repo(tmp_path, monkeypatch):
-    """An empty git repo as the current folder; commits get a fixed date."""
-    for key, value in {
-        "GIT_AUTHOR_NAME": "Test",
-        "GIT_AUTHOR_EMAIL": "test@example.com",
-        "GIT_COMMITTER_NAME": "Test",
-        "GIT_COMMITTER_EMAIL": "test@example.com",
-        "GIT_AUTHOR_DATE": COMMITTED,
-        "GIT_COMMITTER_DATE": COMMITTED,
-    }.items():
-        monkeypatch.setenv(key, value)
-    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
-    monkeypatch.chdir(tmp_path)
-    return tmp_path
 
 
 def commit(root, files: dict[str, str], folder: str = "adrs") -> None:
