@@ -5,13 +5,13 @@ tags: [release, pypi, trusted-publishing, provenance, ci]
 date: 2026-12-02
 date_created: 2026-12-02
 date_modified: 2026-12-02
-status: Proposed
+status: Accepted
 ---
 
 # ADR-004: Releases from a Tag, with Trusted Publishing
 
 ## Status
-Proposed
+Accepted (2026-12-02)
 
 ## Context
 

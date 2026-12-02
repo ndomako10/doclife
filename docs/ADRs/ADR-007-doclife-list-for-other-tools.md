@@ -5,13 +5,13 @@ tags: [cli, output, json, labels, interface]
 date: 2026-12-02
 date_created: 2026-12-02
 date_modified: 2026-12-02
-status: Provisional
+status: Accepted
 ---
 
 # ADR-007: `doclife list`, What doclife Knows, for Other Tools
 
 ## Status
-Provisional
+Accepted (2026-12-02)
 
 ## Context
 

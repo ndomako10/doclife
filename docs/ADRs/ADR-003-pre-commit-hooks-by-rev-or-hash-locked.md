@@ -4,14 +4,14 @@ project: doclife
 tags: [pre-commit, hooks, supply-chain, installation]
 date: 2026-12-01
 date_created: 2026-12-01
-date_modified: 2026-12-01
-status: Proposed
+date_modified: 2026-12-02
+status: Provisional
 ---
 
 # ADR-003: Pre-commit Hooks by Rev, or a Hash-Locked Install
 
 ## Status
-Proposed
+Provisional
 
 ## Context
 
@@ -84,3 +84,5 @@ with `--require-hashes`, would open it again by adopting the hook.
 ## Revisions
 
 - 2026-12-01: written.
+- 2026-12-02: Provisional; both hooks shipped in 0.1.0, and doclife's own
+  repo runs them the local way (#40).
