@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from doclife.globs import compile_glob
+from doclife.idpatterns import compile_id
 
 FILE_NAME = "doclife.toml"
 
@@ -32,13 +33,9 @@ class TypeRules:
     review: bool = False
     required: tuple[str, ...] = ()
     dates: tuple[str, ...] = ()  # a YYYY-MM-DD date whenever set
-
-
-@dataclass(frozen=True)
-class AdrSettings:
-    path: str
-    index: str | None = None
-    statuses: tuple[str, ...] = ()
+    id: str | None = None  # a pattern such as ADR-NNN that file names start with
+    statuses: tuple[str, ...] = ()  # the values a status may start with
+    index: str | None = None  # the file listing every document of the type
 
 
 @dataclass(frozen=True)
@@ -49,7 +46,6 @@ class Settings:
     label: Label | None = None
     places: tuple[Place, ...] = ()
     types: dict[str, TypeRules] = field(default_factory=dict)
-    adr: AdrSettings | None = None
 
 
 # Each table's keys: the kind of value, and whether the key must be present.
@@ -70,13 +66,11 @@ _TYPE = {
     "review": (_BOOLEAN, False),
     "required": (_STRINGS, False),
     "dates": (_STRINGS, False),
-}
-_ADR = {
-    "path": (_STRING, True),
-    "index": (_STRING, False),
+    "id": (_STRING, False),
     "statuses": (_STRINGS, False),
+    "index": (_STRING, False),
 }
-_TOP_TABLES = {"label", "places", "types", "adr"}
+_TOP_TABLES = {"label", "places", "types"}
 
 
 def find_settings(start: Path) -> Path:
@@ -143,7 +137,6 @@ def load_settings(path: Path) -> Settings:
             name: TypeRules(**read(rules, _TYPE, f"types.{name}"))
             for name, rules in types.items()
         },
-        adr=AdrSettings(**read(data["adr"], _ADR, "adr")) if "adr" in data else None,
     )
 
     globs = [("include", pattern) for pattern in settings.include]
@@ -167,6 +160,17 @@ def load_settings(path: Path) -> Settings:
                 f"{path}: {key!r} {place.label!r} is not one of the label values"
                 f" ({values})"
             )
+
+    for name, rules in settings.types.items():
+        if rules.index is not None and rules.id is None:
+            raise SettingsError(
+                f"{path}: 'types.{name}.index' needs an id, to know each file's entry"
+            )
+        try:
+            if rules.id is not None:
+                compile_id(rules.id)
+        except ValueError as error:
+            raise SettingsError(f"{path}: 'types.{name}.id' {error}") from error
 
     days = settings.review_after_days
     if days is not None and days < 1:

@@ -30,11 +30,9 @@ review = true
 
 [types.adr]
 required = ["date"]
-
-[adr]
-path = "docs/ADRs/"
-index = "docs/ADRs/README.md"
+id = "ADR-NNN"
 statuses = ["Proposed", "Accepted"]
+index = "docs/ADRs/README.md"
 """
 
 
@@ -88,8 +86,9 @@ class TestLoadSettings:
         assert settings.label.values == ("public", "internal")
         assert settings.types["policy"].review is True
         assert settings.types["adr"].required == ("date",)
-        assert settings.adr.index == "docs/ADRs/README.md"
-        assert settings.adr.statuses == ("Proposed", "Accepted")
+        assert settings.types["adr"].id == "ADR-NNN"
+        assert settings.types["adr"].statuses == ("Proposed", "Accepted")
+        assert settings.types["adr"].index == "docs/ADRs/README.md"
 
     def test_given_several_places_keeps_them_in_the_order_written(self, tmp_path):
         settings = load_settings(write_settings(tmp_path, EXAMPLE))
@@ -116,7 +115,8 @@ class TestUnknownKeys:
                 "places[0].type",
             ),
             ("[types.policy]\nreveiw = true\n", "types.policy.reveiw"),
-            ('[adr]\npath = "a/"\nindex = "a/README.md"\nstatus = []\n', "adr.status"),
+            ("[types.adr]\nstatus = []\n", "types.adr.status"),
+            ('[adr]\npath = "docs/ADRs/"\n', "adr"),
         ],
     )
     def test_given_an_unknown_key_anywhere_names_it(self, tmp_path, text, key):
@@ -148,7 +148,6 @@ class TestValueTypes:
         [
             ('[[places]]\ntypes = ["adr"]\n', "places[0].path"),
             ('[label]\nvalues = ["a"]\n', "label.field"),
-            ('[adr]\nindex = "a/README.md"\n', "adr.path"),
         ],
     )
     def test_given_a_table_missing_a_required_key_names_it(self, tmp_path, text, key):
@@ -225,4 +224,21 @@ class TestReviewPeriod:
         text = f"review_after_days = {days}\n"
 
         with pytest.raises(SettingsError, match=re.escape("review_after_days")):
+            load_settings(write_settings(tmp_path, text))
+
+
+class TestIdPattern:
+    @pytest.mark.parametrize("pattern", ["ADR-", "ADR-NNN-X", ""])
+    def test_given_an_id_not_ending_in_a_run_of_n_names_the_key(
+        self, tmp_path, pattern
+    ):
+        text = f'[types.adr]\nid = "{pattern}"\n'
+
+        with pytest.raises(SettingsError, match="'types.adr.id' .*end with a run of N"):
+            load_settings(write_settings(tmp_path, text))
+
+    def test_given_an_index_for_a_type_with_no_id_names_the_key(self, tmp_path):
+        text = '[types.adr]\nindex = "docs/ADRs/README.md"\n'
+
+        with pytest.raises(SettingsError, match="'types.adr.index' needs an id"):
             load_settings(write_settings(tmp_path, text))
