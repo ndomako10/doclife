@@ -7,6 +7,7 @@ from typing import Any
 
 from doclife.globs import compile_glob
 from doclife.idpatterns import compile_id
+from doclife.rules import select_rules
 
 FILE_NAME = "doclife.toml"
 
@@ -46,6 +47,8 @@ class Settings:
     label: Label | None = None
     places: tuple[Place, ...] = ()
     types: dict[str, TypeRules] = field(default_factory=dict)
+    ignore: tuple[str, ...] = ()  # rule codes, names or groups (ADR-002)
+    per_file_ignores: dict[str, tuple[str, ...]] = field(default_factory=dict)
 
 
 # Each table's keys: the kind of value, and whether the key must be present.
@@ -59,6 +62,7 @@ _TOP = {
     "include": (_STRINGS, True),
     "exclude": (_STRINGS, False),
     "review-after-days": (_INTEGER, False),
+    "ignore": (_STRINGS, False),
 }
 _LABEL = {"field": (_STRING, True), "values": (_STRINGS, True)}
 _PLACE = {"path": (_STRING, True), "types": (_STRINGS, True), "label": (_STRING, False)}
@@ -70,7 +74,7 @@ _TYPE = {
     "statuses": (_STRINGS, False),
     "index": (_STRING, False),
 }
-_TOP_TABLES = {"label", "places", "types"}
+_TOP_TABLES = {"label", "places", "types", "per-file-ignores"}
 
 
 def find_settings(start: Path) -> Path:
@@ -125,6 +129,14 @@ def load_settings(path: Path) -> Settings:
     if not isinstance(types, dict):
         raise SettingsError(f"{path}: 'types' must be a table")
 
+    per_file_ignores = data.get("per-file-ignores", {})
+    if not isinstance(per_file_ignores, dict):
+        raise SettingsError(f"{path}: 'per-file-ignores' must be a table")
+    for glob, rules in per_file_ignores.items():
+        if not _is_kind(rules, _STRINGS):
+            key = _per_file_key(glob)
+            raise SettingsError(f"{path}: {key!r} must be {_STRINGS}")
+
     settings = Settings(
         **top,
         label=Label(**read(data["label"], _LABEL, "label"))
@@ -138,11 +150,15 @@ def load_settings(path: Path) -> Settings:
             name: TypeRules(**read(rules, _TYPE, f"types.{name}"))
             for name, rules in types.items()
         },
+        per_file_ignores={
+            glob: tuple(rules) for glob, rules in per_file_ignores.items()
+        },
     )
 
     globs = [("include", pattern) for pattern in settings.include]
     globs += [("exclude", pattern) for pattern in settings.exclude]
     globs += [(f"places[{i}].path", p.path) for i, p in enumerate(settings.places)]
+    globs += [(_per_file_key(glob), glob) for glob in settings.per_file_ignores]
     for key, pattern in globs:
         try:
             compile_glob(pattern)
@@ -173,6 +189,18 @@ def load_settings(path: Path) -> Settings:
         except ValueError as error:
             raise SettingsError(f"{path}: 'types.{name}.id' {error}") from error
 
+    selectors = [("ignore", selector) for selector in settings.ignore]
+    selectors += [
+        (_per_file_key(glob), selector)
+        for glob, rules in settings.per_file_ignores.items()
+        for selector in rules
+    ]
+    for key, selector in selectors:
+        if not select_rules(selector):
+            raise SettingsError(
+                f"{path}: {key!r} {selector!r} is not a rule code, name or group"
+            )
+
     days = settings.review_after_days
     if days is not None and days < 1:
         raise SettingsError(f"{path}: 'review-after-days' must be at least 1")
@@ -194,3 +222,8 @@ def _is_kind(value: Any, kind: str) -> bool:
         # bool is a subclass of int; `review-after-days = true` is a mistake.
         return isinstance(value, int) and not isinstance(value, bool)
     return isinstance(value, bool)
+
+
+def _per_file_key(glob: str) -> str:
+    """How an error names one glob's entry in [per-file-ignores]."""
+    return f'per-file-ignores."{glob}"'

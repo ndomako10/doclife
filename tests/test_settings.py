@@ -132,6 +132,7 @@ class TestValueTypes:
         ("text", "key"),
         [
             ('include = "**/*.md"\n', "include"),
+            ('ignore = "DL3"\n', "ignore"),
             ('review-after-days = "365"\n', "review-after-days"),
             ("review-after-days = true\n", "review-after-days"),
             ("[types.policy]\nreview = 1\n", "types.policy.review"),
@@ -244,4 +245,56 @@ class TestIdPattern:
         text = '[types.adr]\nindex = "docs/ADRs/README.md"\n'
 
         with pytest.raises(SettingsError, match="'types.adr.index' needs an id"):
+            load_settings(write_settings(tmp_path, text))
+
+
+class TestIgnores:
+    def test_given_ignore_and_per_file_ignores_reads_them(self, tmp_path):
+        text = (
+            'ignore = ["DL304", "missing-field"]\n'
+            '[per-file-ignores]\n"archive/**" = ["DL3", "DL4"]\n'
+        )
+
+        settings = load_settings(write_settings(tmp_path, text))
+
+        assert settings.ignore == ("DL304", "missing-field")
+        assert settings.per_file_ignores == {"archive/**": ("DL3", "DL4")}
+
+    def test_given_neither_ignores_nothing(self, tmp_path):
+        settings = load_settings(write_settings(tmp_path, ""))
+
+        assert settings.ignore == ()
+        assert settings.per_file_ignores == {}
+
+    @pytest.mark.parametrize(
+        ("text", "message"),
+        [
+            ('ignore = ["DL999"]\n', "'ignore' 'DL999' is not a rule"),
+            (
+                '[per-file-ignores]\n"a/**" = ["nope"]\n',
+                "'per-file-ignores.\"a/**\"' 'nope' is not a rule",
+            ),
+        ],
+    )
+    def test_given_an_unknown_rule_names_the_key_and_the_rule(
+        self, tmp_path, text, message
+    ):
+        with pytest.raises(SettingsError, match=re.escape(message)):
+            load_settings(write_settings(tmp_path, text))
+
+    def test_given_per_file_rules_that_are_not_a_list_names_the_key(self, tmp_path):
+        text = '[per-file-ignores]\n"a/**" = "DL3"\n'
+
+        with pytest.raises(
+            SettingsError,
+            match=re.escape("'per-file-ignores.\"a/**\"' must be a list of strings"),
+        ):
+            load_settings(write_settings(tmp_path, text))
+
+    def test_given_a_per_file_glob_with_a_partial_double_star_names_it(self, tmp_path):
+        text = '[per-file-ignores]\n"a**/b.md" = ["DL3"]\n'
+
+        with pytest.raises(
+            SettingsError, match=re.escape("'per-file-ignores.\"a**/b.md\"'")
+        ):
             load_settings(write_settings(tmp_path, text))
