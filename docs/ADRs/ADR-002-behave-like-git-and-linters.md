@@ -119,7 +119,12 @@ where each kind of output goes, below.
   when doclife couldn't run.
 - **Output formats.** `--output-format text` (default), `json` (a list of
   objects with `path`, `line`, `column`, `code`, `name`, `message`) and
-  `github` (`::error file=…,line=…,col=…,title=DL102::…` annotations).
+  `github` (`::error file=…,line=…,col=…,title=DL102::…` annotations),
+  for `check`. Text and json show paths from the current folder; github
+  shows them from the repo root, since GitHub places an annotation by its
+  path in the repository, and escapes `%`, line breaks and, in the path,
+  `:` and `,` as workflow commands require. The count of problems stays on
+  stderr in every format, so stdout is only the diagnostics.
   Diagnostics and reports go to stdout; a summary line and doclife's own
   errors go to stderr. Both are UTF-8 on every platform, whatever the
   locale, so paths read the same in a terminal, a pipe or a CI log.
@@ -179,3 +184,4 @@ where each kind of output goes, below.
 - 2026-12-01: stdout and stderr are always UTF-8 (#11).
 - 2026-12-01: names match in either Unicode normalization form (#14).
 - 2026-12-01: how ignores read and apply, and DL104 (#15).
+- 2026-12-01: what each output format shows and where (#16).
