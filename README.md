@@ -96,6 +96,7 @@ status that must name another document, such as
 | `doclife stamp PATH...` | Sets `date_modified` to today in the given documents. |
 | `doclife review-due` | Lists documents due for review. `--exit-zero` to report without failing. |
 | `doclife next-id TYPE` | Prints the next free id for a numbered type, such as `ADR-012`. |
+| `doclife list [PATH...]` | Lists each document's type, label and id, for other tools. `--output-format text\|json` |
 | `doclife rule CODE\|NAME` | Explains a rule, such as `doclife rule DL304` or `doclife rule modified-before-commit`. |
 
 Each exits 0 when all is well, 1 when it finds problems or documents due
@@ -108,6 +109,44 @@ remote-tracking branch, so two branches don't take the same number. When
 the highest is only on another branch, it says which on stderr; stdout is
 the id alone, for scripts. It exits 2 when every id the pattern allows is
 taken.
+
+`list` describes and never judges: it exits 0 unless it can't run. Each
+document gets the values doclife works out for it: its type, its own or
+the one its place supplies; its label, the place's or its own; and its id
+from the file name. A document with no frontmatter still gets what its
+place supplies. Text is one tab-separated line per document, with `-` for
+a value that isn't set:
+
+```text
+docs/ADRs/ADR-001-retry.md	adr	public	ADR-001
+docs/runbooks/restore.md	runbook	internal	-
+```
+
+The json puts the label values, lowest first, beside the documents, so a
+tool can compare two labels without reading `doclife.toml`. A link check
+that keeps public pages from linking to internal ones might read it like
+this:
+
+```python
+import json
+import subprocess
+
+listing = json.loads(
+    subprocess.run(
+        ["doclife", "list", "--output-format", "json"],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+)
+rank = {label: i for i, label in enumerate(listing["labels"])}
+label = {d["path"]: d["label"] for d in listing["documents"]}
+
+
+def may_link(source: str, target: str) -> bool:
+    """A page may link only to pages labelled as open as it, or more."""
+    return rank[label[target]] <= rank[label[source]]
+```
 
 To switch a rule off in one document, add a comment to its frontmatter:
 
