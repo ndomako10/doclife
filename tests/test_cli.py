@@ -1,5 +1,6 @@
 import io
 import json
+import subprocess
 from datetime import date
 from importlib.metadata import version
 
@@ -446,6 +447,39 @@ class TestRuleCommand:
 
         assert exited.value.code == 2
         assert "unrecognized arguments: --config" in capsys.readouterr().err
+
+
+STALE = "---\ntype: plan\ndate_created: 2026-01-05\ndate_modified: 2026-03-02\n---\n"
+STALE_MESSAGE = (
+    "4:1: DL304 date_modified 2026-03-02 is older than the last commit"
+    " (2026-06-01); run doclife stamp\n"
+)
+
+
+@pytest.fixture
+def settings_below_top(git_repo):
+    """A committed repo whose settings and stale plan are in cfg/ (#20)."""
+    write(git_repo, "cfg/doclife.toml", 'include = ["**/*.md"]\n')
+    write(git_repo, "cfg/plan.md", STALE)
+    subprocess.run(["git", "add", "-A"], cwd=git_repo, check=True)
+    subprocess.run(["git", "commit", "-q", "-m", "docs"], cwd=git_repo, check=True)
+    return git_repo
+
+
+class TestSettingsBelowTheRepoTop:
+    def test_when_found_from_their_folder_reports_a_stale_date(
+        self, settings_below_top, monkeypatch, capsys
+    ):
+        monkeypatch.chdir(settings_below_top / "cfg")
+
+        assert main(["check"], today=TODAY) == 1
+        assert capsys.readouterr().out == "plan.md:" + STALE_MESSAGE
+
+    def test_when_named_with_config_reports_a_stale_date(
+        self, settings_below_top, capsys
+    ):
+        assert main(["check", "--config", "cfg/doclife.toml"], today=TODAY) == 1
+        assert capsys.readouterr().out == "cfg/plan.md:" + STALE_MESSAGE
 
 
 class TestConfigOption:

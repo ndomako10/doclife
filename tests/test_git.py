@@ -30,7 +30,7 @@ class TestLastCommitDates:
         with run_returning(""):
             assert last_commit_dates(ROOT) == {}
 
-    def test_asks_git_for_author_dates_with_paths_unquoted(self):
+    def test_asks_git_for_author_dates_with_paths_unquoted_from_root(self):
         with run_returning("") as run:
             last_commit_dates(ROOT)
 
@@ -38,6 +38,7 @@ class TestLastCommitDates:
         assert command[:3] == ["git", "-c", "core.quotePath=false"]
         assert "--format=@%as" in command
         assert "--name-only" in command
+        assert "--relative" in command
         assert run.call_args.kwargs["cwd"] == ROOT
 
     def test_given_a_folder_that_is_not_a_git_repo_raises_a_git_error(self):
@@ -80,3 +81,28 @@ class TestTrackedFiles:
             pytest.raises(GitError, match="not a git repository"),
         ):
             tracked_files(ROOT)
+
+
+def commit(root, files: dict[str, str]) -> None:
+    for name, text in files.items():
+        path = root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8", newline="")
+    subprocess.run(["git", "add", "-A"], cwd=root, check=True)
+    subprocess.run(["git", "commit", "-q", "-m", "docs"], cwd=root, check=True)
+
+
+class TestFromASubfolder:
+    """Real git: doclife runs git in the settings file's folder, which may be
+    below the repo's top folder (#20)."""
+
+    def test_last_commit_dates_gives_paths_from_that_folder(self, git_repo):
+        commit(git_repo, {"cfg/a.md": "a\n", "top.md": "top\n"})
+
+        assert last_commit_dates(git_repo / "cfg") == {"a.md": date(2026, 6, 1)}
+
+    def test_last_commit_dates_and_tracked_files_name_paths_alike(self, git_repo):
+        commit(git_repo, {"cfg/a.md": "a\n", "cfg/docs/b.md": "b\n"})
+        folder = git_repo / "cfg"
+
+        assert set(last_commit_dates(folder)) == set(tracked_files(folder))

@@ -12,7 +12,8 @@ class GitError(Exception):
 
 
 def last_commit_dates(root: Path) -> dict[str, date]:
-    """Each file's last commit date, keyed by its path from the repo root.
+    """Each file's last commit date, keyed by its path from root, as
+    tracked_files names it. root may be below the repo's top folder.
 
     The author date, which survives a rebase. Paths are left unquoted so
     names outside ASCII come back as they are.
@@ -25,6 +26,7 @@ def last_commit_dates(root: Path) -> dict[str, date]:
             "log",
             f"--format={COMMIT_MARK}%as",
             "--name-only",
+            "--relative",  # from root, not the repo's top folder
         ],
         root,
     )
@@ -39,7 +41,7 @@ def last_commit_dates(root: Path) -> dict[str, date]:
 
 
 def tracked_files(root: Path) -> list[str]:
-    """Every tracked file's path from the repo root (ADR-002).
+    """Every tracked file's path from root (ADR-002).
 
     NUL-separated, so git leaves names outside ASCII unquoted.
     """
