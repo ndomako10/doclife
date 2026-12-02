@@ -2,7 +2,9 @@
 
 import re
 
-from doclife.rules import RULES
+import pytest
+
+from doclife.rules import MISSING_LAST_REVIEWED, RULES, select_rules
 
 
 class TestRules:
@@ -19,3 +21,23 @@ class TestRules:
     def test_no_two_rules_share_a_name(self):
         names = [rule.name for rule in RULES]
         assert len(names) == len(set(names))
+
+
+class TestSelectRules:
+    def test_given_a_code_selects_that_rule(self):
+        assert select_rules("DL401") == {MISSING_LAST_REVIEWED}
+
+    def test_given_a_name_selects_that_rule(self):
+        assert select_rules("missing-last-reviewed") == {MISSING_LAST_REVIEWED}
+
+    def test_given_a_group_selects_every_rule_in_it(self):
+        group = {rule for rule in RULES if rule.code.startswith("DL4")}
+
+        assert len(group) > 1
+        assert select_rules("DL4") == group
+
+    @pytest.mark.parametrize(
+        "selector", ["DL999", "DL9", "DL", "DL40", "dl401", "missing", ""]
+    )
+    def test_given_no_rule_group_or_name_it_matches_selects_nothing(self, selector):
+        assert select_rules(selector) == set()

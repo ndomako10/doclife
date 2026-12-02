@@ -5,7 +5,9 @@ rule leaves a gap. Groups by hundreds: DL1xx frontmatter fields, DL2xx places
 and labels, DL3xx dates, DL4xx review, DL5xx ids and indexes.
 """
 
+import re
 from dataclasses import dataclass
+from functools import cache
 from pathlib import Path
 
 
@@ -27,6 +29,7 @@ class Diagnostic:
 NO_FRONTMATTER = Rule("DL101", "no-frontmatter")
 MISSING_FIELD = Rule("DL102", "missing-field")
 MISSING_TYPE = Rule("DL103", "missing-type")
+UNKNOWN_RULE = Rule("DL104", "unknown-rule")
 NO_PLACE = Rule("DL201", "no-place")
 TYPE_NOT_ALLOWED = Rule("DL202", "type-not-allowed")
 MISSING_LABEL = Rule("DL203", "missing-label")
@@ -50,6 +53,7 @@ RULES = (
     NO_FRONTMATTER,
     MISSING_FIELD,
     MISSING_TYPE,
+    UNKNOWN_RULE,
     NO_PLACE,
     TYPE_NOT_ALLOWED,
     MISSING_LABEL,
@@ -69,3 +73,14 @@ RULES = (
     UNKNOWN_REFERENCE,
     NOT_IN_INDEX,
 )
+
+GROUP = re.compile(r"DL\d")  # DL4: every DL4xx rule
+
+
+@cache
+def select_rules(selector: str) -> frozenset[Rule]:
+    """The rules a selector names: a code (DL401), a name
+    (missing-last-reviewed) or a group (DL4). None for anything else."""
+    if GROUP.fullmatch(selector):
+        return frozenset(rule for rule in RULES if rule.code.startswith(selector))
+    return frozenset(rule for rule in RULES if selector in (rule.code, rule.name))
