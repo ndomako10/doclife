@@ -26,7 +26,7 @@ class TestLastCommitDates:
 
         assert dates == {"docs/a.md": date(2026, 3, 9), "docs/b.md": date(2026, 3, 2)}
 
-    def test_given_no_commits_returns_nothing(self):
+    def test_given_an_empty_log_returns_nothing(self):
         with run_returning(""):
             assert last_commit_dates(ROOT) == {}
 
@@ -135,3 +135,14 @@ class TestRepoPrefix:
             pytest.raises(GitError, match="not a git repository"),
         ):
             repo_prefix(ROOT)
+
+
+class TestInANewRepo:
+    """Real git: a repo's first commit runs the hooks before any commit
+    exists, and git log fails there rather than printing nothing."""
+
+    def test_last_commit_dates_returns_nothing_before_the_first_commit(self, git_repo):
+        (git_repo / "a.md").write_text("a\n", encoding="utf-8")
+        subprocess.run(["git", "add", "a.md"], cwd=git_repo, check=True)
+
+        assert last_commit_dates(git_repo) == {}
