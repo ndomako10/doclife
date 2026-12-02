@@ -121,8 +121,16 @@ class TestJobs:
         release = jobs()["release"]
 
         assert "gh release create" in release
-        assert "--notes-from-tag" in release
         assert permissions("release") == {"contents: write"}
+
+    def test_release_reads_the_tags_message_from_the_api_not_a_clone(self):
+        # The job has no checkout, and gh refuses --notes-from-tag with
+        # --repo: it reads the tag from a local clone.
+        release = jobs()["release"]
+
+        assert "--notes-from-tag" not in release
+        assert "git/tags/" in release
+        assert "--notes-file -" in release
 
     @pytest.mark.parametrize(
         ("job", "needed"),
