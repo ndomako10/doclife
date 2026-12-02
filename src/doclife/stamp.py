@@ -1,5 +1,6 @@
 """Setting date_modified to today, as the pre-commit hook does."""
 
+import codecs
 from datetime import date
 from pathlib import Path
 
@@ -44,11 +45,12 @@ def _ending(line: str) -> str:
 
 
 def stamp_file(path: Path, today: date) -> bool:
-    """Stamp the file in place; whether it changed."""
-    with path.open(encoding="utf-8", newline="") as file:
-        stamped = stamp_text(file.read(), today)
+    """Stamp the file in place; whether it changed. A byte order mark is
+    kept if the file has one, and not added if it doesn't."""
+    raw = path.read_bytes()
+    encoding = "utf-8-sig" if raw.startswith(codecs.BOM_UTF8) else "utf-8"
+    stamped = stamp_text(raw.decode(encoding), today)
     if stamped is None:
         return False
-    with path.open("w", encoding="utf-8", newline="") as file:
-        file.write(stamped)
+    path.write_bytes(stamped.encode(encoding))
     return True

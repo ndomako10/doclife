@@ -5,6 +5,7 @@ from datetime import date
 from doclife.stamp import stamp_file, stamp_text
 
 TODAY = date(2026, 6, 15)
+BOM = b"\xef\xbb\xbf"  # UTF-8's byte order mark, as some Windows editors save
 
 
 class TestStampText:
@@ -76,3 +77,20 @@ class TestStampFile:
 
         assert stamp_file(path, TODAY) is False
         assert path.stat().st_mtime_ns == before
+
+    def test_given_a_file_that_starts_with_a_bom_stamps_it_and_keeps_the_bom(
+        self, tmp_path
+    ):
+        path = tmp_path / "a.md"
+        path.write_bytes(BOM + b"---\ndate_modified: 2026-03-02\n---\n")
+
+        assert stamp_file(path, TODAY) is True
+        assert path.read_bytes() == BOM + b"---\ndate_modified: 2026-06-15\n---\n"
+
+    def test_given_a_file_with_no_bom_does_not_add_one(self, tmp_path):
+        path = tmp_path / "a.md"
+        path.write_bytes(b"---\ndate_modified: 2026-03-02\n---\n")
+
+        stamp_file(path, TODAY)
+
+        assert path.read_bytes() == b"---\ndate_modified: 2026-06-15\n---\n"
