@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from datetime import date
 
 DELIMITER = "---"
+H1 = "# "
 ISO_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 
 
@@ -41,3 +42,15 @@ def parse_date(value: str) -> date | None:
         return date.fromisoformat(value)
     except ValueError:  # a day that doesn't exist, such as 2026-02-30
         return None
+
+
+def first_h1(text: str) -> tuple[int, str] | None:
+    """The line number and text of the first H1 after the frontmatter."""
+    lines = text.splitlines()
+    body = 0
+    if lines and lines[0] == DELIMITER and DELIMITER in lines[1:]:
+        body = lines.index(DELIMITER, 1) + 1
+    for number, line in enumerate(lines[body:], start=body + 1):
+        if line.startswith(H1):
+            return number, line[len(H1) :]
+    return None

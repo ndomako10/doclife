@@ -1,6 +1,6 @@
 """Reading a document's frontmatter."""
 
-from doclife.frontmatter import Field, parse_frontmatter
+from doclife.frontmatter import Field, first_h1, parse_frontmatter
 
 
 class TestParseFrontmatter:
@@ -36,3 +36,16 @@ class TestParseFrontmatter:
 
     def test_given_an_empty_document_returns_none(self):
         assert parse_frontmatter("") is None
+
+
+class TestFirstH1:
+    def test_given_frontmatter_skips_it_and_gives_the_h1_and_its_line(self):
+        text = "---\ntype: adr\n---\n\n# ADR-001: Retry\n"
+
+        assert first_h1(text) == (5, "ADR-001: Retry")
+
+    def test_given_no_frontmatter_reads_from_the_first_line(self):
+        assert first_h1("Intro\n# Title\n") == (2, "Title")
+
+    def test_given_no_h1_gives_none(self):
+        assert first_h1("---\ntype: adr\n---\n## Only a section\n") is None
