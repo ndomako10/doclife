@@ -12,12 +12,20 @@ from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
 from doclife.frontmatter import Document, Field, first_h1
-from doclife.idpatterns import TITLE_PART, compile_id, matches_name, next_id
+from doclife.idpatterns import (
+    TITLE_PART,
+    compile_id,
+    compile_status,
+    matches_name,
+    next_id,
+    reference_prefix,
+)
 from doclife.names import comparable
 from doclife.rules import (
     DUPLICATE_ID,
     INVALID_ID,
     INVALID_NAME,
+    MISSING_REFERENCE,
     NOT_IN_INDEX,
     TITLE_ID_MISMATCH,
     UNKNOWN_REFERENCE,
@@ -95,10 +103,8 @@ def _check(
             yield Diagnostic(path, TITLE_ID_MISMATCH, message, h1[0] if h1 else 1)
 
     status = document.fields.get("status")
-    if status and rules.statuses and not status.value.startswith(rules.statuses):
-        allowed = ", ".join(rules.statuses)
-        message = f"status {status.value!r} should start with one of: {allowed}"
-        yield Diagnostic(path, UNKNOWN_STATUS, message, status.line)
+    if status and rules.statuses:
+        yield from _check_status(path, status, rules)
     if status and rules.id:
         for named in compile_id(rules.id).findall(status.value):
             if not owners.get((document.kind, named)):
@@ -110,6 +116,28 @@ def _check(
         listed = rf"(?<![\w.-]){name}(?![\w.-])"  # not inside a longer name
         if not re.search(listed, indexes.get(rules.index, "")):
             yield Diagnostic(path, NOT_IN_INDEX, f"not listed in {rules.index}")
+
+
+def _check_status(path: Path, status: Field, rules: TypeRules) -> Iterator[Diagnostic]:
+    """A status needs one of the type's forms. One whose entry has the
+    id pattern, and that has the entry's text before it but no id there,
+    is a missing reference rather than an unknown status (ADR-006)."""
+    value = status.value
+    if any(compile_status(entry, rules.id).match(value) for entry in rules.statuses):
+        return
+    naming = [
+        entry
+        for entry in rules.statuses
+        if (before := reference_prefix(entry, rules.id)) is not None
+        and value.startswith(before)
+    ]
+    if naming:
+        message = f"status {value!r} should name an id: {naming[0]}"
+        yield Diagnostic(path, MISSING_REFERENCE, message, status.line)
+    else:
+        allowed = ", ".join(rules.statuses)
+        message = f"status {value!r} should start with one of: {allowed}"
+        yield Diagnostic(path, UNKNOWN_STATUS, message, status.line)
 
 
 def file_id(path: str, rules: TypeRules) -> str | None:

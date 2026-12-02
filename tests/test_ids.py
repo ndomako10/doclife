@@ -153,6 +153,82 @@ class TestStatuses:
         assert diagnostic.line == 3
         assert diagnostic.message == "status names ADR-009, which no adr has"
 
+    def test_given_an_entry_without_the_id_pattern_needs_no_id(self):
+        assert check(doc(A, status="Superseded by a later one")) == []
+
+
+REFERENCING = {
+    **TYPES,
+    "adr": TypeRules(
+        id="ADR-NNN",
+        statuses=("Proposed", "Accepted", "Superseded by ADR-NNN"),
+        index=INDEX,
+    ),
+}
+
+
+def check_referencing(*documents: tuple[str, str]):
+    names = [path.removeprefix(FOLDER) for path, _ in documents]
+    return check_ids(parsed(documents), REFERENCING, index_of(*names))
+
+
+class TestRequiredReferences:
+    """A status entry with the type's id pattern requires an id (#39, ADR-006)."""
+
+    def test_given_a_status_naming_an_id_that_exists_reports_nothing(self):
+        superseded = doc(A, status="Superseded by ADR-002")
+
+        assert check_referencing(superseded, doc(B)) == []
+
+    def test_given_text_after_the_id_reports_nothing(self):
+        superseded = doc(A, status="Superseded by ADR-002 (2026-12-01)")
+
+        assert check_referencing(superseded, doc(B)) == []
+
+    def test_given_several_ids_that_exist_reports_nothing(self):
+        superseded = doc(A, status="Superseded by ADR-002 and ADR-003")
+        third = doc("ADR-003-queue.md")
+
+        assert check_referencing(superseded, doc(B), third) == []
+
+    def test_given_no_id_where_the_entry_needs_one_reports_it_at_its_line(self):
+        [diagnostic] = check_referencing(doc(A, status="Superseded by a later one"))
+
+        assert diagnostic.rule.code == "DL508"
+        assert diagnostic.rule.name == "missing-reference"
+        assert diagnostic.path == Path(FOLDER + A)
+        assert diagnostic.line == 3
+        assert diagnostic.message == (
+            "status 'Superseded by a later one' should name an id:"
+            " Superseded by ADR-NNN"
+        )
+
+    def test_given_an_id_of_the_wrong_form_reports_it_as_missing(self):
+        superseded = doc(A, status="Superseded by ADR-2")
+
+        assert codes(check_referencing(superseded, doc(B))) == ["DL508"]
+
+    def test_given_an_id_that_does_not_exist_reports_only_that(self):
+        superseded = doc(A, status="Superseded by ADR-009")
+
+        assert codes(check_referencing(superseded)) == ["DL505"]
+
+    def test_given_a_status_with_none_of_the_forms_reports_only_unknown_status(
+        self,
+    ):
+        assert codes(check_referencing(doc(A, status="Draft"))) == ["DL504"]
+
+    def test_given_another_entry_allows_the_status_reports_nothing(self):
+        types = {
+            **REFERENCING,
+            "adr": TypeRules(
+                id="ADR-NNN", statuses=("Superseded", "Superseded by ADR-NNN")
+            ),
+        }
+        documents = parsed((doc(A, status="Superseded by a later one"),))
+
+        assert check_ids(documents, types, index_of(A)) == []
+
 
 class TestIndexes:
     def test_given_a_document_missing_from_its_index_reports_it(self):

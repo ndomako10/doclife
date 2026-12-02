@@ -49,3 +49,11 @@ class TestInvalidName:
 
         assert rule.code == "DL507"
         assert rule in select_rules("DL5")
+
+
+class TestMissingReference:
+    def test_is_dl508_in_the_id_group(self):
+        [rule] = select_rules("missing-reference")
+
+        assert rule.code == "DL508"
+        assert rule in select_rules("DL5")

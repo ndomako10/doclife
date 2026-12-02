@@ -1,9 +1,11 @@
-"""Id and name patterns (ADR-001, ADR-005).
+"""Id, name and status patterns (ADR-001, ADR-005, ADR-006).
 
 An id is a prefix and a run of N, one per digit: `ADR-NNN` matches ADR-001;
 `RFC-NNNN` matches RFC-0042. A name is a whole file name less its
 extension: the type's id first, if it has one, then text matched as
 written, `YYYY-MM-DD` for a date and `*` at the end for the title part.
+A status entry is matched as written, the type's id in it standing for one
+id.
 """
 
 import re
@@ -69,3 +71,25 @@ def matches_name(name: str, id: str | None, file_name: str) -> bool:
     date in it a real one."""
     match = compile_name(name, id).fullmatch(PurePosixPath(file_name).stem)
     return bool(match) and all(parse_date(text) for text in match.groups())
+
+
+@cache
+def compile_status(entry: str, id: str | None) -> re.Pattern[str]:
+    """The statuses an entry allows, matched from the start: the entry as
+    written, with the type's id pattern in it standing for one id;
+    ValueError when it holds the id pattern more than once."""
+    before = reference_prefix(entry, id)
+    if before is None:
+        return re.compile(re.escape(entry))
+    after = entry[len(before) + len(id) :]
+    if id in after:
+        raise ValueError(f"may name the id {id} only once")
+    return re.compile(re.escape(before) + compile_id(id).pattern + re.escape(after))
+
+
+def reference_prefix(entry: str, id: str | None) -> str | None:
+    """The text before the type's id pattern in a status entry, or None
+    when the entry doesn't hold it."""
+    if id is None or id not in entry:
+        return None
+    return entry.partition(id)[0]

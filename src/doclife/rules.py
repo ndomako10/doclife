@@ -49,6 +49,7 @@ UNKNOWN_STATUS = Rule("DL504", "unknown-status")
 UNKNOWN_REFERENCE = Rule("DL505", "unknown-reference")
 NOT_IN_INDEX = Rule("DL506", "not-in-index")
 INVALID_NAME = Rule("DL507", "invalid-name")
+MISSING_REFERENCE = Rule("DL508", "missing-reference")
 
 RULES = (
     NO_FRONTMATTER,
@@ -74,6 +75,7 @@ RULES = (
     UNKNOWN_REFERENCE,
     NOT_IN_INDEX,
     INVALID_NAME,
+    MISSING_REFERENCE,
 )
 
 GROUP = re.compile(r"DL\d")  # DL4: every DL4xx rule

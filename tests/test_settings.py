@@ -250,6 +250,28 @@ class TestIdPattern:
             load_settings(write_settings(tmp_path, text))
 
 
+class TestStatusReferences:
+    def test_given_an_entry_naming_the_id_reads_it_as_written(self, tmp_path):
+        text = '[types.adr]\nid = "ADR-NNN"\nstatuses = ["Superseded by ADR-NNN"]\n'
+
+        rules = load_settings(write_settings(tmp_path, text)).types["adr"]
+
+        assert rules.statuses == ("Superseded by ADR-NNN",)
+
+    def test_given_an_entry_naming_the_id_twice_names_the_key(self, tmp_path):
+        text = (
+            '[types.adr]\nid = "ADR-NNN"\n'
+            'statuses = ["Superseded by ADR-NNN and ADR-NNN"]\n'
+        )
+
+        with pytest.raises(
+            SettingsError,
+            match="'types.adr.statuses' 'Superseded by ADR-NNN and ADR-NNN'"
+            " may name the id ADR-NNN only once",
+        ):
+            load_settings(write_settings(tmp_path, text))
+
+
 class TestNamePattern:
     @pytest.mark.parametrize("name", ["*", "sop-*", "YYYY-MM-DD-*", "faq"])
     def test_given_a_name_for_a_type_with_no_id_reads_it(self, tmp_path, name):

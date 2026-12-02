@@ -17,6 +17,7 @@ from doclife.rules import (
     MISSING_FIELD,
     MISSING_LABEL,
     MISSING_LAST_REVIEWED,
+    MISSING_REFERENCE,
     MISSING_TYPE,
     MODIFIED_BEFORE_COMMIT,
     NO_FRONTMATTER,
@@ -507,7 +508,9 @@ Make the title start with the file's id: `# ADR-002: Cache`.
 ## What it checks
 
 For a type with `statuses`, that the `status` field starts with one of
-them, so `Superseded by ADR-009` matches `Superseded by`.
+them, so `Superseded by ADR-009` matches `Superseded by`. An entry that
+holds the type's id pattern, such as `Superseded by ADR-NNN`, needs an id
+in that place; a status with its text but no id is DL508 instead.
 
 ## Why
 
@@ -540,6 +543,28 @@ belongs to a document of that type.
 ## How to fix
 
 Correct the id, or add the document it names.
+""",
+    MISSING_REFERENCE: """\
+## What it checks
+
+For a type with an `id`, that a status whose entry in `statuses` holds the
+id pattern, such as `Superseded by ADR-NNN`, names an id in that place.
+An entry without the id pattern needs no id.
+
+## Why
+
+`Superseded by a later one` tells readers a document is out of date but
+not where to go instead. Naming the id makes the status a link DL505 can
+check.
+
+## Example
+
+With `statuses = ["Accepted", "Superseded by ADR-NNN"]`:
+`status: Superseded by a later one`, or `status: Superseded by ADR-7`.
+
+## How to fix
+
+Name the document that replaced it, such as `Superseded by ADR-007`.
 """,
     NOT_IN_INDEX: """\
 ## What it checks

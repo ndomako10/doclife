@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from doclife.globs import compile_glob
-from doclife.idpatterns import compile_id, compile_name
+from doclife.idpatterns import compile_id, compile_name, compile_status
 from doclife.rules import select_rules
 
 FILE_NAME = "doclife.toml"
@@ -195,6 +195,12 @@ def load_settings(path: Path) -> Settings:
                 compile_name(rules.name, rules.id)
         except ValueError as error:
             raise SettingsError(f"{path}: 'types.{name}.name' {error}") from error
+        for entry in rules.statuses:
+            try:
+                compile_status(entry, rules.id)
+            except ValueError as error:
+                key = f"'types.{name}.statuses' {entry!r}"
+                raise SettingsError(f"{path}: {key} {error}") from error
 
     selectors = [("ignore", selector) for selector in settings.ignore]
     selectors += [
