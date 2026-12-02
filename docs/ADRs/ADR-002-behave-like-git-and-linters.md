@@ -101,7 +101,12 @@ where each kind of output goes, below.
 
   The frontmatter parser already skips comment lines, so the comment
   changes no field. A document with no frontmatter can only be excused by
-  settings.
+  settings. A comment names one or more rules, separated by commas or
+  spaces, and applies to its own document only, including in checks across
+  documents. A group is `DL` and one digit; `DL40` is no group. An unknown
+  rule in settings stops doclife (exit 2); in a comment it's a problem,
+  `DL104 unknown-rule`, at the comment's line. Ignores apply to `check`:
+  `review-due` is a report, and a type leaves it with `review = false`.
 - **Exit codes as ruff's.** `0`: no problems, or none left after ignores.
   `1`: problems found. `2`: doclife couldn't run, such as missing or
   invalid settings, not a git repo, or bad arguments (argparse already
@@ -173,3 +178,4 @@ where each kind of output goes, below.
   (#10).
 - 2026-12-01: stdout and stderr are always UTF-8 (#11).
 - 2026-12-01: names match in either Unicode normalization form (#14).
+- 2026-12-01: how ignores read and apply, and DL104 (#15).

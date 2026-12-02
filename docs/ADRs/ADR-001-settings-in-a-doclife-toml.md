@@ -76,6 +76,10 @@ with `tomllib` from the standard library.
   `fnmatch` lets `*` cross folders and `glob.translate` arrived in 3.13.
 - **A place's label must be one of the label values,** and a place can only
   set one when there's a `[label]` table.
+- **Rules switched off in settings are checked when they load.** `ignore`
+  and `per-file-ignores` take rule codes, names and groups (ADR-002); one
+  that names no rule is an error, as an unknown key is, since a typo would
+  otherwise leave the rule on without anyone noticing.
 - **A reviewed type needs a review period.** A type with `review = true`
   and no `review-after-days` is an error, as is a period below one day.
 - **No rule names a type.** ADRs are one repo's numbered type; RFCs,
@@ -92,6 +96,7 @@ The format as built; keys are added as the checks are ported:
 include = ["**/*.md"]
 exclude = ["**/README.md", "templates/**", "website/**"]
 review-after-days = 365
+ignore = ["DL304"]                # rules switched off everywhere
 
 [label]
 field = "classification"
@@ -115,6 +120,9 @@ dates = ["date"]                  # a YYYY-MM-DD date whenever set
 id = "ADR-NNN"                    # file names start with it, such as ADR-001-retry.md
 statuses = ["Proposed", "Provisional", "Accepted", "Rejected", "Deprecated", "Superseded by"]
 index = "docs/ADRs/README.md"     # lists every ADR
+
+[per-file-ignores]
+"docs/archive/**" = ["DL3", "DL4"] # a code, a name or a group
 ```
 
 ## Open questions
@@ -168,3 +176,4 @@ index = "docs/ADRs/README.md"     # lists every ADR
   (#10).
 - 2026-12-01: keys are kebab-case; `review_after_days` becomes
   `review-after-days` (#19).
+- 2026-12-01: `ignore` and `per-file-ignores`, checked at load (#15).
