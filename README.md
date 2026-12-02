@@ -19,7 +19,8 @@ to the settings and frontmatter fields rather than change them
 - Lists documents whose `last_reviewed` is `never` or older than a set
   period, for policies, runbooks and other documents that go stale.
 - Checks numbered documents such as Architecture Decision Records: ids,
-  statuses and the index.
+  statuses and the index, and that a status such as `Superseded by
+  ADR-007` names a document that exists.
 - Checks that a type's file names have one form, such as
   `ADR-001-retry-policy.md` or `2026-03-02-database-outage.md`.
 - Switches any rule off for the repo, for files matching a glob, or with a
@@ -82,7 +83,10 @@ errors, so a typo can't switch a check off unnoticed. The full format,
 with labels, numbered types, statuses, indexes and switching rules off,
 is in [ADR-001](docs/ADRs/ADR-001-settings-in-a-doclife-toml.md); a
 type's file-name pattern, `name`, is in
-[ADR-005](docs/ADRs/ADR-005-file-name-patterns-for-a-type.md).
+[ADR-005](docs/ADRs/ADR-005-file-name-patterns-for-a-type.md), and a
+status that must name another document, such as
+`"Superseded by ADR-NNN"`, in
+[ADR-006](docs/ADRs/ADR-006-references-between-documents-by-id.md).
 
 ## Commands
 
