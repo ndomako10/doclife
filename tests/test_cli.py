@@ -763,3 +763,93 @@ class TestOutputEncoding:
 
         assert main(["check"], today=TODAY) == 1
         assert "docs/café.md:1:1: DL102" in stdout.getvalue()
+
+
+LABELLED = CHECKED.replace(
+    '[[places]]\npath = "docs/**"',
+    '[label]\nfield = "classification"\nvalues = ["public", "internal"]\n\n'
+    '[[places]]\npath = "docs/ADRs/**"\ntypes = ["adr"]\nlabel = "public"\n\n'
+    '[[places]]\npath = "docs/**"',
+)
+
+
+@pytest.fixture
+def labelled_repo(checked_repo):
+    """checked_repo with a label: its ADRs public by place, its plan internal
+    by its own field."""
+    (checked_repo / "doclife.toml").write_text(LABELLED, encoding="utf-8")
+    plan = PLAN.replace("owner: sam\n", "owner: sam\nclassification: internal\n")
+    write(checked_repo, "docs/plan.md", plan)
+    return checked_repo
+
+
+class TestListCommand:
+    """What doclife resolves about each document, for other tools (#23)."""
+
+    def test_with_json_writes_the_label_values_and_each_document(
+        self, labelled_repo, capsys
+    ):
+        assert main(["list", "--output-format", "json"], today=TODAY) == 0
+
+        assert json.loads(capsys.readouterr().out) == {
+            "labels": ["public", "internal"],
+            "documents": [
+                {
+                    "path": "docs/ADRs/ADR-001-retry.md",
+                    "type": "adr",
+                    "label": "public",
+                    "id": "ADR-001",
+                },
+                {
+                    "path": "docs/plan.md",
+                    "type": "plan",
+                    "label": "internal",
+                    "id": None,
+                },
+            ],
+        }
+
+    def test_by_default_writes_a_tab_separated_line_per_document(
+        self, labelled_repo, capsys
+    ):
+        assert main(["list"], today=TODAY) == 0
+
+        assert capsys.readouterr().out == (
+            "docs/ADRs/ADR-001-retry.md\tadr\tpublic\tADR-001\n"
+            "docs/plan.md\tplan\tinternal\t-\n"
+        )
+
+    def test_given_no_label_table_writes_null_labels(self, checked_repo, capsys):
+        assert main(["list", "--output-format", "json"], today=TODAY) == 0
+
+        listing = json.loads(capsys.readouterr().out)
+        assert listing["labels"] is None
+        assert [d["label"] for d in listing["documents"]] == [None, None]
+
+    def test_given_paths_lists_only_the_documents_among_them(
+        self, labelled_repo, capsys
+    ):
+        assert main(["list", "docs/plan.md", "notes.txt"], today=TODAY) == 0
+
+        assert capsys.readouterr().out == "docs/plan.md\tplan\tinternal\t-\n"
+
+    def test_given_a_document_with_problems_lists_it_and_exits_0(
+        self, labelled_repo, capsys
+    ):
+        write(labelled_repo, "docs/plan.md", NO_OWNER)
+
+        assert main(["list"], today=TODAY) == 0
+        assert "docs/plan.md\tplan\t-\t-\n" in capsys.readouterr().out
+
+    def test_from_a_subfolder_shows_paths_from_there(
+        self, labelled_repo, monkeypatch, capsys
+    ):
+        monkeypatch.chdir(labelled_repo / "docs")
+
+        assert main(["list", "plan.md"], today=TODAY) == 0
+        assert capsys.readouterr().out == "plan.md\tplan\tinternal\t-\n"
+
+    def test_given_no_settings_file_exits_2(self, tmp_path, monkeypatch):
+        monkeypatch.chdir(tmp_path)
+
+        assert main(["list"], today=TODAY) == 2

@@ -20,8 +20,9 @@ from doclife.git import (
     working_tree_files,
 )
 from doclife.ids import file_id, index_files, needs_every_document, next_free_id
+from doclife.listing import list_documents
 from doclife.names import comparable
-from doclife.output import FORMATS, render, shown
+from doclife.output import FORMATS, LIST_FORMATS, render, render_list, shown
 from doclife.review import review_due
 from doclife.rule_docs import explain
 from doclife.rules import find_rule
@@ -90,6 +91,18 @@ def main(argv: Sequence[str] | None = None, *, today: date | None = None) -> int
         help="print the next free id for a numbered type",
     )
     next_free.add_argument("type", metavar="TYPE")
+    listing = commands.add_parser(
+        "list",
+        parents=[configured],
+        help="list each document's type, label and id, for other tools",
+    )
+    listing.add_argument("paths", nargs="*", type=Path, metavar="PATH")
+    listing.add_argument(
+        "--output-format",
+        choices=LIST_FORMATS,
+        default=LIST_FORMATS[0],
+        help="how to write the list (default: %(default)s)",
+    )
     rule = commands.add_parser("rule", help="explain a rule, by its code or name")
     rule.add_argument("selector", metavar="CODE|NAME")
     args = parser.parse_args(argv)
@@ -105,6 +118,8 @@ def main(argv: Sequence[str] | None = None, *, today: date | None = None) -> int
             return _check(args.paths, settings, root, today, args.output_format)
         if args.command == "stamp":
             return _stamp(args.paths, settings, root, today)
+        if args.command == "list":
+            return _list(args.paths, settings, root, args.output_format)
         if args.command == "next-id":
             return _next_id(args.type, settings, root)
         return _review_due(settings, root, today, args.exit_zero)
@@ -150,6 +165,18 @@ def _next_id(kind: str, settings: Settings, root: Path) -> int:
     print(found)
     if elsewhere:
         print("{} is taken on {}".format(*elsewhere), file=sys.stderr)
+    return EXIT_OK
+
+
+def _list(paths: list[Path], settings: Settings, root: Path, output_format: str) -> int:
+    if paths:
+        given = _given_documents(paths, settings, root)
+        texts = {name: _read(root, name) for _, name in given}
+    else:
+        texts = _documents(root, settings, tracked_files(root))
+    entries = list_documents(parse_documents(texts, settings), settings)
+    labels = settings.label.values if settings.label else None
+    sys.stdout.write(render_list(entries, labels, output_format, root))
     return EXIT_OK
 
 

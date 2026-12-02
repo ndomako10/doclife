@@ -85,11 +85,16 @@ def with_supplied_type(
     none and the place allows only one (ADR-001)."""
     if fields is None or ("type" in fields and fields["type"].value):
         return fields
-    place = find_place(path, settings)
-    if place is None or len(place.types) != 1:
+    supplied = supplied_type(find_place(path, settings))
+    if supplied is None:
         return fields
     line = fields["type"].line if "type" in fields else 1
-    return {**fields, "type": Field(place.types[0], line)}
+    return {**fields, "type": Field(supplied, line)}
+
+
+def supplied_type(place: Place | None) -> str | None:
+    """The type a place supplies: its only type, if it has one."""
+    return place.types[0] if place and len(place.types) == 1 else None
 
 
 def check_place(

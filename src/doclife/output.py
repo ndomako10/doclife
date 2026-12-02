@@ -1,13 +1,17 @@
-"""Writing diagnostics in each output format (ADR-002)."""
+"""Writing diagnostics (ADR-002) and the document list (ADR-007) in each
+output format."""
 
 import json
 import os
 from collections.abc import Sequence
 from pathlib import Path
 
+from doclife.listing import Entry
 from doclife.rules import Diagnostic
 
 FORMATS = ("text", "json", "github")  # the first is the default
+LIST_FORMATS = ("text", "json")
+NOT_SET = "-"  # a value a document doesn't set, in the text list
 
 # GitHub's workflow commands: a message escapes %, CR and LF; a property
 # such as file= or title= escapes : and , as well.
@@ -57,3 +61,30 @@ def render(
 def shown(root: Path, name: str) -> str:
     """A path from the root, shown from the current folder as git shows it."""
     return Path(os.path.relpath(root / name)).as_posix()
+
+
+def render_list(
+    entries: Sequence[Entry],
+    labels: Sequence[str] | None,
+    output_format: str,
+    root: Path,
+) -> str:
+    """The document list as stdout should show it, with paths from the
+    current folder. json holds the label values, lowest first, beside the
+    documents; text is a tab-separated line per document."""
+    rows = [
+        {
+            "path": shown(root, e.path),
+            "type": e.type,
+            "label": e.label,
+            "id": e.id,
+        }
+        for e in entries
+    ]
+    if output_format == "json":
+        listing = {"labels": list(labels) if labels else None, "documents": rows}
+        return json.dumps(listing, indent=2, ensure_ascii=False) + "\n"
+    return "".join(
+        "\t".join(NOT_SET if value is None else value for value in row.values()) + "\n"
+        for row in rows
+    )
