@@ -40,6 +40,24 @@ repos:
         language: system
         files: ^\.github/workflows/
 
+      # doclife checks its own docs (#40), run from the venv's editable
+      # install so the working tree's code does the checking, and nothing
+      # comes from PyPI without hashes (#35). Stamp before check.
+      - id: doclife-stamp
+        name: doclife stamp
+        entry: ./.venv/Scripts/doclife.exe stamp
+        language: system
+        types: [markdown]
+
+      # Every document, not only the staged ones: a change to doclife.toml
+      # or the ADR index can break a document that wasn't touched.
+      - id: doclife-check
+        name: doclife check
+        entry: ./.venv/Scripts/doclife.exe check
+        language: system
+        files: ^(docs/.*\.md|doclife\.toml)$
+        pass_filenames: false
+
       - id: pytest
         name: pytest
         entry: ./.venv/Scripts/python.exe -m pytest -q

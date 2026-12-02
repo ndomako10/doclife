@@ -1,0 +1,22 @@
+# doclife checks its own docs (#40). The format is in ADR-001.
+include = ["docs/**/*.md"]
+exclude = ["**/README.md"]
+
+[[places]]
+path = "docs/ADRs/**"
+types = ["adr"]
+
+[types.adr]
+id = "ADR-NNN"
+name = "ADR-NNN-*"
+required = ["project", "tags", "date", "status"]
+dates = ["date"]
+statuses = [
+    "Proposed",
+    "Provisional",
+    "Accepted",
+    "Rejected",
+    "Deprecated",
+    "Superseded by ADR-NNN",
+]
+index = "docs/ADRs/README.md"
