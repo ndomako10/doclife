@@ -65,7 +65,9 @@ where each kind of output goes, below.
   pre-commit hook passes them. With none, the files are git's tracked
   files (`git ls-files`), so anything gitignored is never checked. Either
   way, `include` and `exclude` from the settings then apply. Outside a git
-  repo, doclife exits 2: the date checks need git's history.
+  repo, doclife exits 2: the date checks need git's history. Checks across
+  documents, such as duplicate ids, still read every tracked document of
+  the type when paths are given, and report only on the paths given.
 - **Diagnostics have a place and a rule.** Each problem is a path, a line,
   a column, a rule and a message. Text output is one line each, in the form
   editors and CI problem matchers already parse:
@@ -163,3 +165,5 @@ where each kind of output goes, below.
 - 2026-12-01: `stamp` requires paths (#3).
 - 2026-12-01: `review-due` exits 1 when anything is due, with `--exit-zero` (#3).
 - 2026-12-01: `DL5xx` covers ids and indexes on any type, not ADRs (#3).
+- 2026-12-01: given paths limit what `check` reports, not what it reads
+  (#10).

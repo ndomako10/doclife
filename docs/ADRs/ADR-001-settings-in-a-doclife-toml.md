@@ -57,6 +57,8 @@ with `tomllib` from the standard library.
 - **Places are an ordered list, and the first match wins.** The original
   matched the longest folder prefix; an ordered list does the same when
   it's written most specific first, and also covers files at the repo root.
+  Places are opt-in, as the label is: with no `[[places]]`, no document
+  is out of place, and each sets its own label.
 - **Globs read as git's pathspec `glob` magic**
   ([gitglossary](https://git-scm.com/docs/gitglossary)): "wildcards in the
   pattern will not match a / in the pathname". Patterns are anchored at the
@@ -155,3 +157,5 @@ index = "docs/ADRs/README.md"     # lists every ADR
 - 2026-12-01: a reviewed type needs `review_after_days`.
 - 2026-12-01: the `[adr]` table becomes `id`, `statuses` and `index` on
   any type, so no rule names ADRs; this settles ADR numbering.
+- 2026-12-01: places are opt-in; with none, no document is out of place
+  (#10).
