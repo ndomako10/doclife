@@ -7,3 +7,4 @@ Why doclife is built the way it is.
 | [ADR-001](ADR-001-settings-in-a-doclife-toml.md) | Each Repo's Rules in a `doclife.toml` | Accepted |
 | [ADR-002](ADR-002-behave-like-git-and-linters.md) | Behave Like Git and Linters on the Command Line | Accepted |
 | [ADR-003](ADR-003-pre-commit-hooks-by-rev-or-hash-locked.md) | Pre-commit Hooks by Rev, or a Hash-Locked Install | Proposed |
+| [ADR-004](ADR-004-releases-from-a-tag-with-trusted-publishing.md) | Releases from a Tag, with Trusted Publishing | Proposed |
