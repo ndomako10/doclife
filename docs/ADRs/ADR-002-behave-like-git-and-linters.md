@@ -57,9 +57,13 @@ where each kind of output goes, below.
   needs at least one: it rewrites files, so it touches only what it's
   told to, and pre-commit always passes the staged files. `doclife review-due` lists
   documents due for review. `doclife rule CODE|NAME` explains a rule, as
-  `ruff rule` does. `--version` stays a top-level flag.
+  `ruff rule` does: a Markdown page saying what the rule checks, why, an
+  example, how to fix it and how to switch it off. It reads no settings,
+  so it works outside a repo. `--version` stays a top-level flag.
 - **Run from anywhere in the repo.** Settings are found as ADR-001 says;
-  `--config PATH` names a file instead. Paths in output are relative to the
+  `--config PATH` names a file instead, on each command that reads
+  settings (`check --config PATH`, as ruff takes it). Paths in a file named
+  that way are relative to its folder, as they are in a found one. Paths in output are relative to the
   current folder, as git and ruff print them, with `/` on every platform.
 - **Which files.** Paths given on the command line are checked, as a
   pre-commit hook passes them. With none, the files are git's tracked
@@ -171,7 +175,9 @@ where each kind of output goes, below.
   codes join the settings file and frontmatter fields as public interface.
   Once 1.0 is out, changing any of them is a major version.
 - `doclife rule` needs each rule's explanation in the package, the way
-  ruff carries its rule docs.
+  ruff carries its rule docs. They live in a Python module rather than
+  Markdown files, so nothing extra has to be packaged, and a test fails
+  when a rule is added without one.
 
 ## Revisions
 
@@ -185,3 +191,4 @@ where each kind of output goes, below.
 - 2026-12-01: names match in either Unicode normalization form (#14).
 - 2026-12-01: how ignores read and apply, and DL104 (#15).
 - 2026-12-01: what each output format shows and where (#16).
+- 2026-12-01: what `rule` prints, and where `--config` goes (#17).
