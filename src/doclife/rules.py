@@ -2,7 +2,7 @@
 
 Codes and names are public interface: a code is never reused, and a removed
 rule leaves a gap. Groups by hundreds: DL1xx frontmatter fields, DL2xx places
-and labels, DL3xx dates, DL4xx review, DL5xx ADRs.
+and labels, DL3xx dates, DL4xx review, DL5xx ids and indexes.
 """
 
 from dataclasses import dataclass
@@ -39,6 +39,12 @@ MODIFIED_BEFORE_COMMIT = Rule("DL304", "modified-before-commit")
 MISSING_LAST_REVIEWED = Rule("DL401", "missing-last-reviewed")
 INVALID_LAST_REVIEWED = Rule("DL402", "invalid-last-reviewed")
 REVIEWED_IN_FUTURE = Rule("DL403", "reviewed-in-future")
+INVALID_ID = Rule("DL501", "invalid-id")
+DUPLICATE_ID = Rule("DL502", "duplicate-id")
+TITLE_ID_MISMATCH = Rule("DL503", "title-id-mismatch")
+UNKNOWN_STATUS = Rule("DL504", "unknown-status")
+UNKNOWN_REFERENCE = Rule("DL505", "unknown-reference")
+NOT_IN_INDEX = Rule("DL506", "not-in-index")
 
 RULES = (
     NO_FRONTMATTER,
@@ -56,4 +62,10 @@ RULES = (
     MISSING_LAST_REVIEWED,
     INVALID_LAST_REVIEWED,
     REVIEWED_IN_FUTURE,
+    INVALID_ID,
+    DUPLICATE_ID,
+    TITLE_ID_MISMATCH,
+    UNKNOWN_STATUS,
+    UNKNOWN_REFERENCE,
+    NOT_IN_INDEX,
 )

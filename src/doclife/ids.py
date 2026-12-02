@@ -1,0 +1,109 @@
+"""A type's numbered documents as a set: ids, statuses and indexes.
+
+A type opts in with `id`, `statuses` or `index` in its settings (ADR-001).
+File names start with the id, followed by `-` or the extension.
+"""
+
+from collections import defaultdict
+from collections.abc import Iterator, Mapping
+from dataclasses import dataclass
+from pathlib import Path, PurePosixPath
+
+from doclife.frontmatter import Field, first_h1, parse_frontmatter
+from doclife.idpatterns import compile_id
+from doclife.rules import (
+    DUPLICATE_ID,
+    INVALID_ID,
+    NOT_IN_INDEX,
+    TITLE_ID_MISMATCH,
+    UNKNOWN_REFERENCE,
+    UNKNOWN_STATUS,
+    Diagnostic,
+)
+from doclife.settings import TypeRules
+
+
+@dataclass(frozen=True)
+class _Document:
+    path: str
+    kind: str
+    rules: TypeRules
+    fields: Mapping[str, Field]
+    text: str
+    id: str | None
+
+
+def check_ids(
+    documents: Mapping[str, str],
+    types: Mapping[str, TypeRules],
+    indexes: Mapping[str, str],
+) -> list[Diagnostic]:
+    """Documents (path: text) of types with an id, statuses or an index.
+
+    `indexes` holds each index file's text; an index missing from it lists
+    nothing. A document with no frontmatter or no type is left to `check`.
+    """
+    found = []
+    for path, text in documents.items():
+        fields = parse_frontmatter(text)
+        kind = fields.get("type") if fields else None
+        rules = types.get(kind.value) if kind else None
+        if rules and (rules.id or rules.statuses or rules.index):
+            found.append(
+                _Document(path, kind.value, rules, fields, text, _id(path, rules))
+            )
+
+    owners: dict[tuple[str, str], list[str]] = defaultdict(list)
+    for document in found:
+        if document.id:
+            owners[document.kind, document.id].append(document.path)
+
+    return [d for document in found for d in _check(document, owners, indexes)]
+
+
+def _check(
+    document: _Document,
+    owners: Mapping[tuple[str, str], list[str]],
+    indexes: Mapping[str, str],
+) -> Iterator[Diagnostic]:
+    path, rules, id = Path(document.path), document.rules, document.id
+    if rules.id and not id:
+        yield Diagnostic(
+            path, INVALID_ID, f"file name should start with an id like {rules.id}"
+        )
+    if id:
+        others = [p for p in owners[document.kind, id] if p != document.path]
+        if others:
+            yield Diagnostic(
+                path, DUPLICATE_ID, f"{id} is also the id of {', '.join(others)}"
+            )
+        h1 = first_h1(document.text)
+        if not h1 or not h1[1].startswith(id):
+            message = f"H1 should start with {id}, the file's id"
+            yield Diagnostic(path, TITLE_ID_MISMATCH, message, h1[0] if h1 else 1)
+
+    status = document.fields.get("status")
+    if status and rules.statuses and not status.value.startswith(rules.statuses):
+        allowed = ", ".join(rules.statuses)
+        message = f"status {status.value!r} should start with one of: {allowed}"
+        yield Diagnostic(path, UNKNOWN_STATUS, message, status.line)
+    if status and rules.id:
+        for named in compile_id(rules.id).findall(status.value):
+            if not owners.get((document.kind, named)):
+                message = f"status names {named}, which no {document.kind} has"
+                yield Diagnostic(path, UNKNOWN_REFERENCE, message, status.line)
+
+    if rules.index:
+        name = PurePosixPath(document.path).name
+        if name not in indexes.get(rules.index, ""):
+            yield Diagnostic(path, NOT_IN_INDEX, f"not listed in {rules.index}")
+
+
+def _id(path: str, rules: TypeRules) -> str | None:
+    if not rules.id:
+        return None
+    name = PurePosixPath(path).name
+    match = compile_id(rules.id).match(name)
+    if match and name[match.end() :][:1] in ("-", "."):
+        return match.group()
+    return None

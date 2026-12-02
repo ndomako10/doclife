@@ -1,0 +1,166 @@
+"""Checking a type's numbered documents as a set: ids, statuses and indexes.
+
+The sample type is an ADR, but nothing here is about ADRs: any type with an
+`id`, `statuses` or `index` in its settings gets these checks.
+"""
+
+from pathlib import Path
+
+from doclife.ids import check_ids
+from doclife.settings import TypeRules
+
+FOLDER = "docs/ADRs/"
+INDEX = "docs/ADRs/README.md"
+TYPES = {
+    "adr": TypeRules(
+        id="ADR-NNN", statuses=("Proposed", "Accepted", "Superseded by"), index=INDEX
+    ),
+    "memo": TypeRules(statuses=("Draft", "Sent")),
+    "plan": TypeRules(),
+}
+
+
+def doc(
+    name: str,
+    *,
+    type: str = "adr",
+    status: str | None = "Accepted",
+    title: str | None = None,
+) -> tuple[str, str]:
+    """A document at `FOLDER + name`; its H1 starts with the file's id."""
+    heading = f"# {name[:7]}: Retry" if title is None else title
+    status_line = "" if status is None else f"status: {status}\n"
+    text = f"---\ntype: {type}\n{status_line}---\n\n{heading}\n\nText.\n"
+    return FOLDER + name, text
+
+
+def index_of(*names: str) -> dict[str, str]:
+    return {INDEX: "# ADRs\n\n" + "".join(f"- [{n}]({n})\n" for n in names)}
+
+
+def check(*documents: tuple[str, str], indexes: dict[str, str] | None = None):
+    names = [path.removeprefix(FOLDER) for path, _ in documents]
+    return check_ids(
+        dict(documents), TYPES, index_of(*names) if indexes is None else indexes
+    )
+
+
+def codes(diagnostics: list) -> list[str]:
+    return [diagnostic.rule.code for diagnostic in diagnostics]
+
+
+A = "ADR-001-retry.md"
+B = "ADR-002-cache.md"
+
+
+class TestAWellFormedSet:
+    def test_given_named_numbered_and_indexed_documents_reports_nothing(self):
+        assert check(doc(A), doc(B)) == []
+
+    def test_given_a_type_with_none_of_the_settings_leaves_it_alone(self):
+        plan = doc("anything.md", type="plan", status="Whatever", title="No id")
+
+        assert check(plan) == []
+
+    def test_given_a_document_with_no_frontmatter_leaves_it_to_check(self):
+        assert check((FOLDER + A, "# ADR-001: Retry\n")) == []
+
+
+class TestIds:
+    def test_given_a_file_name_that_does_not_start_with_an_id_reports_it(self):
+        name = "ADR-12-retry.md"
+
+        [diagnostic] = check(doc(name, title="# ADR-12: Retry"))
+
+        assert diagnostic.rule.code == "DL501"
+        assert diagnostic.rule.name == "invalid-id"
+        assert diagnostic.path == Path(FOLDER + name)
+        assert diagnostic.message == "file name should start with an id like ADR-NNN"
+
+    def test_given_a_file_name_that_is_only_the_id_accepts_it(self):
+        assert check(doc("ADR-001.md")) == []
+
+    def test_given_two_documents_with_one_id_reports_both(self):
+        other = "ADR-001-cache.md"
+
+        diagnostics = check(doc(A), doc(other))
+
+        assert codes(diagnostics) == ["DL502", "DL502"]
+        assert diagnostics[0].rule.name == "duplicate-id"
+        assert {d.path for d in diagnostics} == {
+            Path(FOLDER + A),
+            Path(FOLDER + other),
+        }
+        assert diagnostics[0].message.startswith("ADR-001 is also the id of ")
+
+    def test_given_an_h1_with_another_id_reports_it_at_the_h1(self):
+        [diagnostic] = check(doc(A, title="# ADR-002: Retry"))
+
+        assert diagnostic.rule.code == "DL503"
+        assert diagnostic.rule.name == "title-id-mismatch"
+        assert diagnostic.line == 6
+        assert diagnostic.message == "H1 should start with ADR-001, the file's id"
+
+    def test_given_no_h1_reports_it_at_line_one(self):
+        [diagnostic] = check(doc(A, title="Retry, with no heading"))
+
+        assert diagnostic.rule.code == "DL503"
+        assert diagnostic.line == 1
+
+    def test_given_another_type_shares_the_id_pattern_keeps_them_apart(self):
+        types = {**TYPES, "note": TypeRules(id="ADR-NNN")}
+        documents = dict((doc(A), doc("ADR-001-note.md", type="note")))
+
+        assert check_ids(documents, types, index_of(A)) == []
+
+
+class TestStatuses:
+    def test_given_a_status_that_is_not_allowed_reports_it_at_its_line(self):
+        [diagnostic] = check(doc(A, status="Draft"))
+
+        assert diagnostic.rule.code == "DL504"
+        assert diagnostic.rule.name == "unknown-status"
+        assert diagnostic.line == 3
+        assert diagnostic.message == (
+            "status 'Draft' should start with one of: Proposed, Accepted, Superseded by"
+        )
+
+    def test_given_a_status_that_starts_with_an_allowed_one_reports_nothing(self):
+        assert check(doc(A, status="Accepted (2026-01-05)")) == []
+
+    def test_given_a_type_with_statuses_and_no_id_checks_the_status(self):
+        memo = doc("call.md", type="memo", status="Lost", title="# Call")
+
+        assert codes(check(memo)) == ["DL504"]
+
+    def test_given_no_status_leaves_it_to_the_fields_check(self):
+        assert check(doc(A, status=None)) == []
+
+    def test_given_a_status_naming_an_id_that_exists_reports_nothing(self):
+        assert check(doc(A, status="Superseded by ADR-002"), doc(B)) == []
+
+    def test_given_a_status_naming_an_id_that_does_not_exist_reports_it(self):
+        [diagnostic] = check(doc(A, status="Superseded by ADR-009"))
+
+        assert diagnostic.rule.code == "DL505"
+        assert diagnostic.rule.name == "unknown-reference"
+        assert diagnostic.line == 3
+        assert diagnostic.message == "status names ADR-009, which no adr has"
+
+
+class TestIndexes:
+    def test_given_a_document_missing_from_its_index_reports_it(self):
+        [diagnostic] = check(doc(A), doc(B), indexes=index_of(A))
+
+        assert diagnostic.rule.code == "DL506"
+        assert diagnostic.rule.name == "not-in-index"
+        assert diagnostic.path == Path(FOLDER + B)
+        assert diagnostic.message == f"not listed in {INDEX}"
+
+    def test_given_no_index_file_reports_every_document(self):
+        assert codes(check(doc(A), doc(B), indexes={})) == ["DL506", "DL506"]
+
+    def test_given_a_type_with_no_index_skips_the_index_check(self):
+        types = {"adr": TypeRules(id="ADR-NNN")}
+
+        assert check_ids(dict([doc(A)]), types, {}) == []
