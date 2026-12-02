@@ -1,6 +1,6 @@
 [project]
 name = "doclife"
-version = "0.1.0"
+version = "0.2.0"
 description = "Frontmatter checks for docs in git, with modified dates stamped by a hook and a report of documents due for review"
 readme = "README.md"
 license = "GPL-3.0-or-later"

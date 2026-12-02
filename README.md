@@ -165,7 +165,7 @@ Stamp, then check, the Markdown documents each commit changes. List
 ```yaml
 repos:
   - repo: https://github.com/ndomako10/doclife
-    rev: v0.1.0  # or a commit SHA: pre-commit autoupdate --freeze
+    rev: v0.2.0  # or a commit SHA: pre-commit autoupdate --freeze
     hooks:
       - id: doclife-stamp
       - id: doclife-check

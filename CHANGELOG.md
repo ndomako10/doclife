@@ -4,6 +4,18 @@ All notable changes to doclife are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.0] - 2026-12-02
+
+### Added
+
+- **cli:** Add next-id, the next free id for a numbered type
+- **settings:** A type's name pattern for its file names, as DL507
+- **ids:** A status entry can require an id, reported as DL508
+- **cli:** Add list, each document's type, label and id for other tools
+
+### Fixed
+
+- **check:** Skip DL304 where a shallow clone can't date a file
 ## [0.1.0] - 2026-12-02
 
 ### Added
