@@ -1,0 +1,3 @@
+# Tests stay in the repo: they need its git fixture and files the sdist
+# doesn't carry (#34).
+prune tests
