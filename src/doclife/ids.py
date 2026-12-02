@@ -4,6 +4,7 @@ A type opts in with `id`, `statuses` or `index` in its settings (ADR-001).
 File names start with the id, followed by `-` or the extension.
 """
 
+import re
 from collections import defaultdict
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
@@ -105,8 +106,9 @@ def _check(
                 yield Diagnostic(path, UNKNOWN_REFERENCE, message, status.line)
 
     if rules.index:
-        name = PurePosixPath(document.path).name
-        if name not in indexes.get(rules.index, ""):
+        name = re.escape(PurePosixPath(document.path).name)
+        listed = rf"(?<![\w.-]){name}(?![\w.-])"  # not inside a longer name
+        if not re.search(listed, indexes.get(rules.index, "")):
             yield Diagnostic(path, NOT_IN_INDEX, f"not listed in {rules.index}")
 
 

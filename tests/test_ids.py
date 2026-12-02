@@ -162,6 +162,16 @@ class TestIndexes:
         assert diagnostic.path == Path(FOLDER + B)
         assert diagnostic.message == f"not listed in {INDEX}"
 
+    def test_given_the_name_only_inside_a_longer_one_reports_it(self):
+        indexes = {INDEX: f"- old-{A}\n- {A}x\n"}
+
+        assert codes(check(doc(A), indexes=indexes)) == ["DL506"]
+
+    def test_given_the_name_in_a_relative_link_finds_it(self):
+        indexes = {INDEX: f"- [Retry](./{A}#decision)\n"}
+
+        assert check(doc(A), indexes=indexes) == []
+
     def test_given_no_index_file_reports_every_document(self):
         assert codes(check(doc(A), doc(B), indexes={})) == ["DL506", "DL506"]
 
