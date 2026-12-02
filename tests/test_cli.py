@@ -7,6 +7,8 @@ import pytest
 
 from doclife.cli import main
 from doclife.git import GitError
+from doclife.rule_docs import explain
+from doclife.rules import MISSING_FIELD
 
 TODAY = date(2026, 6, 15)
 SETTINGS = 'include = ["**/*.md"]\nexclude = ["templates/**"]\n'
@@ -410,6 +412,76 @@ class TestCheckCommand:
         monkeypatch.setattr("doclife.cli.tracked_files", not_needed)
 
         assert main(["check", "docs/plan.md"], today=TODAY) == 0
+
+
+class TestRuleCommand:
+    def test_given_a_code_prints_its_explanation_and_exits_0(self, repo, capsys):
+        assert main(["rule", "DL102"]) == 0
+        assert capsys.readouterr().out == explain(MISSING_FIELD)
+
+    def test_given_a_name_prints_the_same_explanation(self, repo, capsys):
+        assert main(["rule", "missing-field"]) == 0
+        assert capsys.readouterr().out == explain(MISSING_FIELD)
+
+    def test_when_run_outside_a_repo_needs_no_settings(
+        self, tmp_path, monkeypatch, capsys
+    ):
+        monkeypatch.chdir(tmp_path)
+
+        assert main(["rule", "DL102"]) == 0
+        assert capsys.readouterr().out == explain(MISSING_FIELD)
+
+    @pytest.mark.parametrize("selector", ["DL999", "no-such-rule", "DL1", "dl102"])
+    def test_given_no_single_rule_it_names_says_so_and_exits_2(
+        self, repo, capsys, selector
+    ):
+        assert main(["rule", selector]) == 2
+        output = capsys.readouterr()
+        assert output.out == ""
+        assert f"doclife: {selector!r} is not a rule code or name" in output.err
+
+    def test_does_not_take_a_settings_file(self, repo, capsys):
+        with pytest.raises(SystemExit) as exited:
+            main(["rule", "--config", "doclife.toml", "DL102"])
+
+        assert exited.value.code == 2
+        assert "unrecognized arguments: --config" in capsys.readouterr().err
+
+
+class TestConfigOption:
+    def test_given_a_settings_file_check_reads_paths_from_its_folder(
+        self, checked_repo, capsys
+    ):
+        write(checked_repo, "other/strict.toml", CHECKED)
+        write(checked_repo, "other/docs/plan.md", NO_OWNER)
+
+        assert main(["check", "--config", "other/strict.toml"], today=TODAY) == 1
+        assert capsys.readouterr().out == (
+            "other/docs/plan.md:1:1: DL102 'owner' missing (required for type plan)\n"
+        )
+
+    def test_given_a_settings_file_stamp_uses_it(self, repo):
+        write(repo, "all.toml", 'include = ["**/*.md"]\n')
+        path = write(repo, "templates/plan.md", OLD)
+
+        assert (
+            main(["stamp", "--config", "all.toml", "templates/plan.md"], today=TODAY)
+            == 0
+        )
+        assert path.read_text(encoding="utf-8") == NEW
+
+    def test_given_a_settings_file_review_due_uses_it(self, reviewed_repo, capsys):
+        write(reviewed_repo, "unreviewed.toml", SETTINGS)
+
+        assert main(["review-due", "--config", "unreviewed.toml"], today=TODAY) == 0
+        assert capsys.readouterr().out == ""
+
+    @pytest.mark.parametrize("command", [["check"], ["stamp", "a.md"], ["review-due"]])
+    def test_given_a_missing_file_says_so_and_exits_2(self, repo, capsys, command):
+        [name, *paths] = command
+
+        assert main([name, "--config", "missing.toml", *paths], today=TODAY) == 2
+        assert "missing.toml" in capsys.readouterr().err
 
 
 def locale_stream() -> io.TextIOWrapper:

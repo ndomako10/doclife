@@ -80,7 +80,13 @@ GROUP = re.compile(r"DL\d")  # DL4: every DL4xx rule
 @cache
 def select_rules(selector: str) -> frozenset[Rule]:
     """The rules a selector names: a code (DL401), a name
-    (missing-last-reviewed) or a group (DL4). None for anything else."""
+    (missing-last-reviewed) or a group (DL4). Empty for anything else."""
     if GROUP.fullmatch(selector):
         return frozenset(rule for rule in RULES if rule.code.startswith(selector))
-    return frozenset(rule for rule in RULES if selector in (rule.code, rule.name))
+    rule = find_rule(selector)
+    return frozenset({rule} if rule else ())
+
+
+def find_rule(selector: str) -> Rule | None:
+    """The one rule a code (DL401) or name (missing-last-reviewed) names."""
+    return next((rule for rule in RULES if selector in (rule.code, rule.name)), None)

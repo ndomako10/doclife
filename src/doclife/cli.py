@@ -15,6 +15,8 @@ from doclife.ids import index_files, needs_every_document
 from doclife.names import comparable
 from doclife.output import FORMATS, render, shown
 from doclife.review import review_due
+from doclife.rule_docs import explain
+from doclife.rules import find_rule
 from doclife.settings import Settings, SettingsError, find_settings, load_settings
 from doclife.stamp import stamp_file
 
@@ -39,8 +41,17 @@ def main(argv: Sequence[str] | None = None, *, today: date | None = None) -> int
         "--version", action="version", version=f"%(prog)s {version('doclife')}"
     )
     commands = parser.add_subparsers(dest="command", required=True, metavar="COMMAND")
+    configured = argparse.ArgumentParser(add_help=False)
+    configured.add_argument(
+        "--config",
+        type=Path,
+        metavar="PATH",
+        help="the settings file (default: the nearest doclife.toml)",
+    )
     check = commands.add_parser(
-        "check", help="report problems in the given documents, or all tracked ones"
+        "check",
+        parents=[configured],
+        help="report problems in the given documents, or all tracked ones",
     )
     check.add_argument("paths", nargs="*", type=Path, metavar="PATH")
     check.add_argument(
@@ -50,21 +61,29 @@ def main(argv: Sequence[str] | None = None, *, today: date | None = None) -> int
         help="how to write the problems found (default: %(default)s)",
     )
     stamp = commands.add_parser(
-        "stamp", help="set date_modified to today in the given documents"
+        "stamp",
+        parents=[configured],
+        help="set date_modified to today in the given documents",
     )
     stamp.add_argument("paths", nargs="+", type=Path, metavar="PATH")
     review = commands.add_parser(
-        "review-due", help="list documents due for review; exits 1 if any are"
+        "review-due",
+        parents=[configured],
+        help="list documents due for review; exits 1 if any are",
     )
     review.add_argument(
         "--exit-zero",
         action="store_true",
         help="exit 0 even when documents are due",
     )
+    rule = commands.add_parser("rule", help="explain a rule, by its code or name")
+    rule.add_argument("selector", metavar="CODE|NAME")
     args = parser.parse_args(argv)
 
     try:
-        settings_path = find_settings(Path.cwd())
+        if args.command == "rule":
+            return _rule(args.selector)
+        settings_path = args.config or find_settings(Path.cwd())
         settings = load_settings(settings_path)
         root = settings_path.parent
         today = today or date.today()
@@ -76,6 +95,14 @@ def main(argv: Sequence[str] | None = None, *, today: date | None = None) -> int
     except (SettingsError, GitError, _Failure) as error:
         print(f"doclife: {error}", file=sys.stderr)
         return EXIT_ERROR
+
+
+def _rule(selector: str) -> int:
+    found = find_rule(selector)
+    if found is None:
+        raise _Failure(f"{selector!r} is not a rule code or name")
+    sys.stdout.write(explain(found))
+    return EXIT_OK
 
 
 def _check(
