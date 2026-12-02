@@ -46,6 +46,13 @@ with `tomllib` from the standard library.
 - **No file is an error, not a set of defaults.** A repo that hasn't said
   what its rules are gets a message saying so, not a check against rules it
   never chose.
+- **Keys are kebab-case** (`review-after-days`), as the newer
+  TOML-configured linters and CI tools spell them: ruff, the model for
+  ADR-002, writes `per-file-ignores` and `line-length`, as do black, uv,
+  typos, Cargo and GitHub Actions. Snake_case mostly comes from tools whose
+  settings started in `setup.cfg` or `ini` files. Frontmatter fields such
+  as `date_created` are the documents' data, not settings, and keep their
+  names.
 - **Unknown keys are an error,** at every level. A misspelled key would
   otherwise switch a check off without anyone noticing.
 - **Values are checked by type,** and a boolean is not accepted as a
@@ -70,7 +77,7 @@ with `tomllib` from the standard library.
 - **A place's label must be one of the label values,** and a place can only
   set one when there's a `[label]` table.
 - **A reviewed type needs a review period.** A type with `review = true`
-  and no `review_after_days` is an error, as is a period below one day.
+  and no `review-after-days` is an error, as is a period below one day.
 - **No rule names a type.** ADRs are one repo's numbered type; RFCs,
   incident records and runbooks are others. A type sets `id`, a prefix and
   a run of `N`, one per digit (`ADR-NNN`, `RFC-NNNN`): file names start
@@ -84,7 +91,7 @@ The format as built; keys are added as the checks are ported:
 ```toml
 include = ["**/*.md"]
 exclude = ["**/README.md", "templates/**", "website/**"]
-review_after_days = 365
+review-after-days = 365
 
 [label]
 field = "classification"
@@ -159,3 +166,5 @@ index = "docs/ADRs/README.md"     # lists every ADR
   any type, so no rule names ADRs; this settles ADR numbering.
 - 2026-12-01: places are opt-in; with none, no document is out of place
   (#10).
+- 2026-12-01: keys are kebab-case; `review_after_days` becomes
+  `review-after-days` (#19).
