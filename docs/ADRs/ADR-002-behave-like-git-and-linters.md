@@ -113,7 +113,8 @@ where each kind of output goes, below.
   objects with `path`, `line`, `column`, `code`, `name`, `message`) and
   `github` (`::error file=…,line=…,col=…,title=DL102::…` annotations).
   Diagnostics and reports go to stdout; a summary line and doclife's own
-  errors go to stderr.
+  errors go to stderr. Both are UTF-8 on every platform, whatever the
+  locale, so paths read the same in a terminal, a pipe or a CI log.
 
 ## Open questions
 
@@ -167,3 +168,4 @@ where each kind of output goes, below.
 - 2026-12-01: `DL5xx` covers ids and indexes on any type, not ADRs (#3).
 - 2026-12-01: given paths limit what `check` reports, not what it reads
   (#10).
+- 2026-12-01: stdout and stderr are always UTF-8 (#11).
