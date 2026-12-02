@@ -11,6 +11,7 @@ TODAY = date(2026, 6, 15)
 SETTINGS = 'include = ["**/*.md"]\nexclude = ["templates/**"]\n'
 OLD = "---\ntype: plan\ndate_modified: 2026-03-02\n---\n# A\n"
 NEW = "---\ntype: plan\ndate_modified: 2026-06-15\n---\n# A\n"
+BOM = "﻿"  # UTF-8's byte order mark, as some Windows editors save
 
 
 @pytest.fixture
@@ -125,6 +126,18 @@ class TestReviewDueCommand:
     def test_when_documents_are_due_lists_them_on_stdout_and_exits_1(
         self, reviewed_repo, capsys
     ):
+        assert main(["review-due"], today=TODAY) == 1
+        assert capsys.readouterr().out == "docs/old.md: never reviewed\n"
+
+    def test_when_a_due_document_starts_with_a_bom_still_lists_it(
+        self, reviewed_repo, capsys
+    ):
+        write(
+            reviewed_repo,
+            "docs/old.md",
+            BOM + "---\ntype: policy\nlast_reviewed: never\n---\n",
+        )
+
         assert main(["review-due"], today=TODAY) == 1
         assert capsys.readouterr().out == "docs/old.md: never reviewed\n"
 
@@ -243,6 +256,14 @@ class TestCheckCommand:
     def test_when_every_document_follows_the_settings_exits_0_quietly(
         self, checked_repo, capsys
     ):
+        assert main(["check"], today=TODAY) == 0
+        assert capsys.readouterr().out == ""
+
+    def test_when_a_document_starts_with_a_bom_reads_its_frontmatter(
+        self, checked_repo, capsys
+    ):
+        write(checked_repo, "docs/plan.md", BOM + PLAN)
+
         assert main(["check"], today=TODAY) == 0
         assert capsys.readouterr().out == ""
 

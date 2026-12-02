@@ -155,4 +155,4 @@ def _shown(root: Path, name: str) -> str:
 
 
 def _read(root: Path, name: str) -> str:
-    return (root / name).read_text("utf-8")
+    return (root / name).read_text("utf-8-sig")  # drops a byte order mark
