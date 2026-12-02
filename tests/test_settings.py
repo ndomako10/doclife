@@ -10,7 +10,7 @@ from doclife.settings import SettingsError, find_settings, load_settings
 EXAMPLE = """\
 include = ["**/*.md"]
 exclude = ["**/README.md", "templates/**"]
-review_after_days = 365
+review-after-days = 365
 
 [label]
 field = "classification"
@@ -109,6 +109,7 @@ class TestUnknownKeys:
         ("text", "key"),
         [
             ("includes = []\n", "includes"),
+            ("review_after_days = 365\n", "review_after_days"),
             ('[label]\nfield = "x"\nvalues = ["a"]\nlevel = 1\n', "label.level"),
             (
                 '[[places]]\npath = "*.md"\ntypes = ["a"]\ntype = "b"\n',
@@ -131,8 +132,8 @@ class TestValueTypes:
         ("text", "key"),
         [
             ('include = "**/*.md"\n', "include"),
-            ('review_after_days = "365"\n', "review_after_days"),
-            ("review_after_days = true\n", "review_after_days"),
+            ('review-after-days = "365"\n', "review-after-days"),
+            ("review-after-days = true\n", "review-after-days"),
             ("[types.policy]\nreview = 1\n", "types.policy.review"),
             ('[[places]]\npath = "*.md"\ntypes = "adr"\n', "places[0].types"),
         ],
@@ -140,7 +141,7 @@ class TestValueTypes:
     def test_given_a_value_of_the_wrong_type_names_the_key(self, tmp_path, text, key):
         path = write_settings(tmp_path, text)
 
-        with pytest.raises(SettingsError, match=re.escape(key)):
+        with pytest.raises(SettingsError, match=re.escape(f"{key!r} must be")):
             load_settings(path)
 
     @pytest.mark.parametrize(
@@ -221,9 +222,11 @@ class TestReviewPeriod:
 
     @pytest.mark.parametrize("days", [0, -30])
     def test_given_a_period_below_one_day_names_the_key(self, tmp_path, days):
-        text = f"review_after_days = {days}\n"
+        text = f"review-after-days = {days}\n"
 
-        with pytest.raises(SettingsError, match=re.escape("review_after_days")):
+        with pytest.raises(
+            SettingsError, match=re.escape("'review-after-days' must be at least 1")
+        ):
             load_settings(write_settings(tmp_path, text))
 
 

@@ -58,7 +58,7 @@ _BOOLEAN = "true or false"
 _TOP = {
     "include": (_STRINGS, True),
     "exclude": (_STRINGS, False),
-    "review_after_days": (_INTEGER, False),
+    "review-after-days": (_INTEGER, False),
 }
 _LABEL = {"field": (_STRING, True), "values": (_STRINGS, True)}
 _PLACE = {"path": (_STRING, True), "types": (_STRINGS, True), "label": (_STRING, False)}
@@ -107,7 +107,8 @@ def load_settings(path: Path) -> Settings:
             value = table[key]
             if not _is_kind(value, kind):
                 raise SettingsError(f"{path}: {name!r} must be {kind}")
-            values[key] = tuple(value) if kind == _STRINGS else value
+            field_name = key.replace("-", "_")  # keys are kebab-case, as ruff's
+            values[field_name] = tuple(value) if kind == _STRINGS else value
         return values
 
     top = read(
@@ -174,11 +175,11 @@ def load_settings(path: Path) -> Settings:
 
     days = settings.review_after_days
     if days is not None and days < 1:
-        raise SettingsError(f"{path}: 'review_after_days' must be at least 1")
+        raise SettingsError(f"{path}: 'review-after-days' must be at least 1")
     for name, rules in settings.types.items():
         if rules.review and days is None:
             raise SettingsError(
-                f"{path}: 'types.{name}.review' is true but 'review_after_days'"
+                f"{path}: 'types.{name}.review' is true but 'review-after-days'"
                 " is not set"
             )
     return settings
@@ -190,6 +191,6 @@ def _is_kind(value: Any, kind: str) -> bool:
     if kind == _STRINGS:
         return isinstance(value, list) and all(isinstance(item, str) for item in value)
     if kind == _INTEGER:
-        # bool is a subclass of int; `review_after_days = true` is a mistake.
+        # bool is a subclass of int; `review-after-days = true` is a mistake.
         return isinstance(value, int) and not isinstance(value, bool)
     return isinstance(value, bool)

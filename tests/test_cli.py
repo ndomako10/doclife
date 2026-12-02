@@ -105,7 +105,7 @@ class TestStampCommand:
 
 
 REVIEWED = (
-    'include = ["**/*.md"]\nreview_after_days = 365\n[types.policy]\nreview = true\n'
+    'include = ["**/*.md"]\nreview-after-days = 365\n[types.policy]\nreview = true\n'
 )
 
 
