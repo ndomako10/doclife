@@ -27,6 +27,10 @@ class _Failure(Exception):
 
 
 def main(argv: Sequence[str] | None = None, *, today: date | None = None) -> int:
+    # Windows gives piped output the locale's code page; paths need UTF-8.
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(
         prog="doclife", description="Frontmatter checks for docs in git."
     )

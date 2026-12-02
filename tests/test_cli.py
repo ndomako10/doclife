@@ -1,3 +1,4 @@
+import io
 from datetime import date
 from importlib.metadata import version
 
@@ -345,3 +346,47 @@ class TestCheckCommand:
         monkeypatch.setattr("doclife.cli.tracked_files", not_needed)
 
         assert main(["check", "docs/plan.md"], today=TODAY) == 0
+
+
+def locale_stream() -> io.TextIOWrapper:
+    """A stream like Windows gives a piped Python: the locale's code page."""
+    return io.TextIOWrapper(io.BytesIO(), encoding="cp1252", newline="")
+
+
+def written(stream: io.TextIOWrapper) -> bytes:
+    stream.flush()
+    return stream.buffer.getvalue()
+
+
+class TestOutputEncoding:
+    def test_when_output_is_in_another_encoding_writes_paths_as_utf_8(
+        self, checked_repo, monkeypatch
+    ):
+        write(checked_repo, "docs/café.md", NO_OWNER)
+        stdout = locale_stream()
+        monkeypatch.setattr("sys.stdout", stdout)
+
+        main(["check"], today=TODAY)
+
+        assert "docs/café.md:1:1: DL102".encode() in written(stdout)
+
+    def test_when_messages_are_in_another_encoding_writes_them_as_utf_8(
+        self, repo, monkeypatch
+    ):
+        write(repo, "docs/café.md", OLD)
+        stderr = locale_stream()
+        monkeypatch.setattr("sys.stderr", stderr)
+
+        main(["stamp", "docs/café.md"], today=TODAY)
+
+        assert "stamped docs/café.md".encode() in written(stderr)
+
+    def test_when_output_cannot_change_encoding_still_writes_it(
+        self, checked_repo, monkeypatch
+    ):
+        write(checked_repo, "docs/café.md", NO_OWNER)
+        stdout = io.StringIO()
+        monkeypatch.setattr("sys.stdout", stdout)
+
+        assert main(["check"], today=TODAY) == 1
+        assert "docs/café.md:1:1: DL102" in stdout.getvalue()
