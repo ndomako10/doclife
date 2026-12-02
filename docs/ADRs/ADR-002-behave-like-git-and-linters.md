@@ -68,6 +68,9 @@ where each kind of output goes, below.
   repo, doclife exits 2: the date checks need git's history. Checks across
   documents, such as duplicate ids, still read every tracked document of
   the type when paths are given, and report only on the paths given.
+  An accented name may come from git composed (NFC) or decomposed (NFD);
+  globs, index entries and paths in settings match it in either form, and
+  output shows it as git gives it.
 - **Diagnostics have a place and a rule.** Each problem is a path, a line,
   a column, a rule and a message. Text output is one line each, in the form
   editors and CI problem matchers already parse:
@@ -169,3 +172,4 @@ where each kind of output goes, below.
 - 2026-12-01: given paths limit what `check` reports, not what it reads
   (#10).
 - 2026-12-01: stdout and stderr are always UTF-8 (#11).
+- 2026-12-01: names match in either Unicode normalization form (#14).
