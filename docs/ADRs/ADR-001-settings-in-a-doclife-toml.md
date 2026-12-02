@@ -30,7 +30,7 @@ Reading the original's constants sorts them three ways:
 | The label's field name and values (one repo calls it `visibility`, another wants `classification` with different levels) | Settings |
 | Types that need `last_reviewed`, and the review period (365 days) | Settings |
 | A field only one type needs (ADRs need a decision `date`); a file name pattern only one type has | Settings, by type |
-| The ADR folder, index and statuses | Settings |
+| ADR numbering, the ADR index and the allowed statuses | Settings, by type: any numbered type can have them |
 | Required sections on wiki pages, links between wiki topics, a generated A-Z index, aliases, a list of pages being migrated | Stays in the original repo: rules about one repo's content |
 | The date format, the frontmatter syntax, how the stamp hook writes `date_modified`, the check that it isn't older than the last commit | Fixed in doclife: these are what doclife is |
 
@@ -52,8 +52,7 @@ with `tomllib` from the standard library.
   number. Each error names the file and the full key, such as
   `places[0].types`.
 - **Required keys:** `include`, a place's `path` and `types`, the label's
-  `field` and `values`, and the ADR table's `path`. Everything else is
-  optional. `include` has no default: a repo says which files are its
+  `field` and `values`. Everything else is optional. `include` has no default: a repo says which files are its
   documents, as it says everything else.
 - **Places are an ordered list, and the first match wins.** The original
   matched the longest folder prefix; an ordered list does the same when
@@ -68,6 +67,15 @@ with `tomllib` from the standard library.
   `fnmatch` lets `*` cross folders and `glob.translate` arrived in 3.13.
 - **A place's label must be one of the label values,** and a place can only
   set one when there's a `[label]` table.
+- **A reviewed type needs a review period.** A type with `review = true`
+  and no `review_after_days` is an error, as is a period below one day.
+- **No rule names a type.** ADRs are one repo's numbered type; RFCs,
+  incident records and runbooks are others. A type sets `id`, a prefix and
+  a run of `N`, one per digit (`ADR-NNN`, `RFC-NNNN`): file names start
+  with the id, ids are unique within the type, and the H1 starts with the
+  file's id. `statuses` lists what a `status` may start with, and an id
+  named in a status must exist. `index` names a file that lists every
+  document of the type, and needs an `id`.
 
 The format as built; keys are added as the checks are ported:
 
@@ -95,11 +103,9 @@ review = true
 [types.adr]
 required = ["date"]
 dates = ["date"]                  # a YYYY-MM-DD date whenever set
-
-[adr]
-path = "docs/ADRs/"
-index = "docs/ADRs/README.md"
+id = "ADR-NNN"                    # file names start with it, such as ADR-001-retry.md
 statuses = ["Proposed", "Provisional", "Accepted", "Rejected", "Deprecated", "Superseded by"]
+index = "docs/ADRs/README.md"     # lists every ADR
 ```
 
 ## Open questions
@@ -111,9 +117,6 @@ statuses = ["Proposed", "Provisional", "Accepted", "Rejected", "Deprecated", "Su
 - **Paths cited outside the docs.** The original checks that every docs
   path named in code or config still exists. Useful, but not about
   frontmatter. Settled with the link question.
-- **ADR numbering.** The original expects three digits (`ADR-001`). Some
-  repos use four, or no prefix. Settled when a repo with another pattern
-  adopts doclife; until then it's fixed at three.
 
 ## Alternatives considered
 
@@ -149,3 +152,6 @@ statuses = ["Proposed", "Provisional", "Accepted", "Rejected", "Deprecated", "Su
 - 2026-12-01: types gain `dates`, the fields that must be a date when set.
 - 2026-12-01: `include` is required; a default of `**/*.md` was considered
   and turned down.
+- 2026-12-01: a reviewed type needs `review_after_days`.
+- 2026-12-01: the `[adr]` table becomes `id`, `statuses` and `index` on
+  any type, so no rule names ADRs; this settles ADR numbering.

@@ -78,7 +78,7 @@ where each kind of output goes, below.
   line 1, the frontmatter's opening `---`.
 - **Rules have a code and a name.** Codes are `DL` and three digits,
   grouped by hundreds: `DL1xx` frontmatter fields, `DL2xx` places and
-  labels, `DL3xx` dates, `DL4xx` review, `DL5xx` ADRs. Names are kebab-case
+  labels, `DL3xx` dates, `DL4xx` review, `DL5xx` ids and indexes. Names are kebab-case
   (`missing-field`). Settings and comments take either, and a prefix
   (`DL3`) takes a whole group. A code is never reused: a removed rule
   leaves a gap.
@@ -162,3 +162,4 @@ where each kind of output goes, below.
 - 2026-12-01: written.
 - 2026-12-01: `stamp` requires paths (#3).
 - 2026-12-01: `review-due` exits 1 when anything is due, with `--exit-zero` (#3).
+- 2026-12-01: `DL5xx` covers ids and indexes on any type, not ADRs (#3).
