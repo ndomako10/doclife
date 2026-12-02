@@ -84,6 +84,13 @@ On Linux or macOS, the venv's programs are in `.venv/bin/`.
 `requirements-dev.txt` is compiled with hashes from `requirements-dev.in`;
 the command is in its header. Decisions are in [docs/ADRs](docs/ADRs/README.md).
 
+A release is a `chore(release): X.Y.Z` commit that sets the version and
+regenerates `CHANGELOG.md` with git-cliff, then an annotated tag `vX.Y.Z`
+whose message is that version's changelog section. Pushing the tag runs
+`.github/workflows/release.yml`, which waits for the owner's approval
+before publishing to PyPI
+([ADR-004](docs/ADRs/ADR-004-releases-from-a-tag-with-trusted-publishing.md)).
+
 ## License
 
 [GPL-3.0-or-later](LICENSE). Running doclife on a repo places no terms on
