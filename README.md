@@ -20,6 +20,8 @@ to the settings and frontmatter fields rather than change them
   period, for policies, runbooks and other documents that go stale.
 - Checks numbered documents such as Architecture Decision Records: ids,
   statuses and the index.
+- Checks that a type's file names have one form, such as
+  `ADR-001-retry-policy.md` or `2026-03-02-database-outage.md`.
 - Switches any rule off for the repo, for files matching a glob, or with a
   comment in one document's frontmatter.
 - Writes problems as text, JSON, or GitHub annotations that show on the
@@ -78,7 +80,9 @@ review = true                # needs last_reviewed; due after 365 days
 Only `include` is required. Unknown keys and values of the wrong kind are
 errors, so a typo can't switch a check off unnoticed. The full format,
 with labels, numbered types, statuses, indexes and switching rules off,
-is in [ADR-001](docs/ADRs/ADR-001-settings-in-a-doclife-toml.md).
+is in [ADR-001](docs/ADRs/ADR-001-settings-in-a-doclife-toml.md); a
+type's file-name pattern, `name`, is in
+[ADR-005](docs/ADRs/ADR-005-file-name-patterns-for-a-type.md).
 
 ## Commands
 
