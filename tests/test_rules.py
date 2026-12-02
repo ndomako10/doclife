@@ -41,3 +41,11 @@ class TestSelectRules:
     )
     def test_given_no_rule_group_or_name_it_matches_selects_nothing(self, selector):
         assert select_rules(selector) == set()
+
+
+class TestInvalidName:
+    def test_is_dl507_in_the_id_group(self):
+        [rule] = select_rules("invalid-name")
+
+        assert rule.code == "DL507"
+        assert rule in select_rules("DL5")

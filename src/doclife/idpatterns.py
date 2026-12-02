@@ -1,13 +1,22 @@
-"""Id patterns: a prefix and a run of N, one per digit (ADR-001).
+"""Id and name patterns (ADR-001, ADR-005).
 
-`ADR-NNN` matches ADR-001; `RFC-NNNN` matches RFC-0042.
+An id is a prefix and a run of N, one per digit: `ADR-NNN` matches ADR-001;
+`RFC-NNNN` matches RFC-0042. A name is a whole file name less its
+extension: the type's id first, if it has one, then text matched as
+written, `YYYY-MM-DD` for a date and `*` at the end for the title part.
 """
 
 import re
 from collections.abc import Iterable
 from functools import cache
+from pathlib import PurePosixPath
+
+from doclife.frontmatter import parse_date
 
 ID_PATTERN = re.compile(r"(.*[^N])?(N+)")  # the prefix, then a digit per N
+DATE = "YYYY-MM-DD"
+TITLE_PART = "*"
+SLUG = r"[a-z0-9]+(?:-[a-z0-9]+)*"  # lowercase words joined by single hyphens
 
 
 def _parts(pattern: str) -> tuple[str, int]:
@@ -34,3 +43,29 @@ def next_id(pattern: str, ids: Iterable[str]) -> str:
     if highest == 10**digits - 1:
         raise ValueError(f"{prefix}{highest} is the last id {pattern} allows")
     return f"{prefix}{highest + 1:0{digits}d}"
+
+
+@cache
+def compile_name(name: str, id: str | None) -> re.Pattern[str]:
+    """The file-name stems a name pattern matches, with a group for each
+    date; ValueError when the pattern can't be used."""
+    if not name:
+        raise ValueError("must not be empty")
+    if id is not None and not name.startswith(id):
+        raise ValueError(f"must start with the id {id}")
+    if TITLE_PART in name[:-1]:
+        raise ValueError(f"may have {TITLE_PART} only at the end")
+    regex = ""
+    if id is not None:
+        regex, name = compile_id(id).pattern, name.removeprefix(id)
+    title = name.endswith(TITLE_PART)
+    texts = name.removesuffix(TITLE_PART).split(DATE)
+    regex += "([0-9]{4}-[0-9]{2}-[0-9]{2})".join(map(re.escape, texts))
+    return re.compile(regex + (SLUG if title else ""))
+
+
+def matches_name(name: str, id: str | None, file_name: str) -> bool:
+    """Whether a file name, less its extension, has the pattern's form, each
+    date in it a real one."""
+    match = compile_name(name, id).fullmatch(PurePosixPath(file_name).stem)
+    return bool(match) and all(parse_date(text) for text in match.groups())

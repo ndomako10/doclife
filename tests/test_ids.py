@@ -18,6 +18,7 @@ TYPES = {
     ),
     "memo": TypeRules(statuses=("Draft", "Sent")),
     "plan": TypeRules(),
+    "record": TypeRules(name="YYYY-MM-DD-*"),
 }
 
 
@@ -196,3 +197,54 @@ class TestWhatTheChecksRead:
 
     def test_given_only_statuses_checks_each_document_alone(self):
         assert needs_every_document({"memo": TypeRules(statuses=("Sent",))}) is False
+
+
+class TestNames:
+    """A type's `name` pattern for its file names (#25, ADR-005)."""
+
+    def test_given_a_file_name_of_the_types_form_reports_nothing(self):
+        types = {**TYPES, "adr": TypeRules(id="ADR-NNN", name="ADR-NNN-*")}
+        documents = parsed((doc(A), doc(B)))
+
+        assert check_ids(documents, types, index_of(A, B)) == []
+
+    def test_given_a_title_part_that_is_not_a_slug_reports_it(self):
+        types = {**TYPES, "adr": TypeRules(id="ADR-NNN", name="ADR-NNN-*")}
+        name = "ADR-001-Retry Policy.md"
+
+        [diagnostic] = check_ids(parsed((doc(name),)), types, {})
+
+        assert diagnostic.rule.code == "DL507"
+        assert diagnostic.rule.name == "invalid-name"
+        assert diagnostic.path == Path(FOLDER + name)
+        assert diagnostic.message == (
+            "file name should be like ADR-NNN-*, the title part in lowercase"
+            " words joined by -"
+        )
+
+    def test_given_a_type_with_only_a_name_checks_it(self):
+        record = doc("2026-02-30-outage.md", type="record", status=None)
+
+        [diagnostic] = check(record)
+
+        assert diagnostic.rule.code == "DL507"
+
+    def test_given_a_dated_name_of_the_types_form_reports_nothing(self):
+        assert check(doc("2026-03-02-outage.md", type="record", status=None)) == []
+
+    def test_given_a_fixed_name_leaves_out_the_title_part_from_the_message(self):
+        types = {"faq": TypeRules(name="faq")}
+
+        [diagnostic] = check_ids(parsed((doc("help.md", type="faq"),)), types, {})
+
+        assert diagnostic.message == "file name should be like faq"
+
+    def test_given_a_file_with_no_valid_id_reports_only_the_id(self):
+        types = {**TYPES, "adr": TypeRules(id="ADR-NNN", name="ADR-NNN-*")}
+
+        diagnostics = check_ids(parsed((doc("Retry.md"),)), types, {})
+
+        assert codes(diagnostics) == ["DL501"]
+
+    def test_given_a_type_with_only_a_name_checks_each_document_alone(self):
+        assert not needs_every_document({"record": TypeRules(name="YYYY-MM-DD-*")})

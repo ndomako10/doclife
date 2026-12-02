@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from doclife.globs import compile_glob
-from doclife.idpatterns import compile_id
+from doclife.idpatterns import compile_id, compile_name
 from doclife.rules import select_rules
 
 FILE_NAME = "doclife.toml"
@@ -35,6 +35,7 @@ class TypeRules:
     required: tuple[str, ...] = ()
     dates: tuple[str, ...] = ()  # a YYYY-MM-DD date whenever set
     id: str | None = None  # a pattern such as ADR-NNN that file names start with
+    name: str | None = None  # the whole file name's form, such as ADR-NNN-* (ADR-005)
     statuses: tuple[str, ...] = ()  # the values a status may start with
     index: str | None = None  # the file listing every document of the type
 
@@ -71,6 +72,7 @@ _TYPE = {
     "required": (_STRINGS, False),
     "dates": (_STRINGS, False),
     "id": (_STRING, False),
+    "name": (_STRING, False),
     "statuses": (_STRINGS, False),
     "index": (_STRING, False),
 }
@@ -188,6 +190,11 @@ def load_settings(path: Path) -> Settings:
                 compile_id(rules.id)
         except ValueError as error:
             raise SettingsError(f"{path}: 'types.{name}.id' {error}") from error
+        try:
+            if rules.name is not None:
+                compile_name(rules.name, rules.id)
+        except ValueError as error:
+            raise SettingsError(f"{path}: 'types.{name}.name' {error}") from error
 
     selectors = [("ignore", selector) for selector in settings.ignore]
     selectors += [

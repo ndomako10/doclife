@@ -1,7 +1,8 @@
-"""A type's numbered documents as a set: ids, statuses and indexes.
+"""A type's numbered documents as a set: ids, names, statuses and indexes.
 
-A type opts in with `id`, `statuses` or `index` in its settings (ADR-001).
-File names start with the id, followed by `-` or the extension.
+A type opts in with `id`, `name`, `statuses` or `index` in its settings
+(ADR-001, ADR-005). File names start with the id, followed by `-` or the
+extension, and have the form `name` sets.
 """
 
 import re
@@ -11,11 +12,12 @@ from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
 from doclife.frontmatter import Document, Field, first_h1
-from doclife.idpatterns import compile_id, next_id
+from doclife.idpatterns import TITLE_PART, compile_id, matches_name, next_id
 from doclife.names import comparable
 from doclife.rules import (
     DUPLICATE_ID,
     INVALID_ID,
+    INVALID_NAME,
     NOT_IN_INDEX,
     TITLE_ID_MISMATCH,
     UNKNOWN_REFERENCE,
@@ -51,7 +53,7 @@ def check_ids(
     types: Mapping[str, TypeRules],
     indexes: Mapping[str, str],
 ) -> list[Diagnostic]:
-    """Documents, by path, of types with an id, statuses or an index.
+    """Documents, by path, of types with an id, a name, statuses or an index.
 
     `indexes` holds each index file's text; an index missing from it lists
     nothing. A document with no frontmatter or no type is left to `check`.
@@ -76,6 +78,11 @@ def _check(
         yield Diagnostic(
             path, INVALID_ID, f"file name should start with an id like {rules.id}"
         )
+    elif rules.name and not matches_name(rules.name, rules.id, path.name):
+        message = f"file name should be like {rules.name}"
+        if rules.name.endswith(TITLE_PART):
+            message += ", the title part in lowercase words joined by -"
+        yield Diagnostic(path, INVALID_NAME, message)
     if id:
         others = [p for p in owners[document.kind, id] if p != document.path]
         if others:
@@ -145,11 +152,11 @@ def next_free_id(
 def _numbered(
     documents: Mapping[str, Document], types: Mapping[str, TypeRules]
 ) -> Iterator[_Document]:
-    """The documents of types with an id, statuses or an index."""
+    """The documents of types with an id, a name, statuses or an index."""
     for path, document in documents.items():
         fields = document.fields
         kind = fields.get("type") if fields else None
         rules = types.get(kind.value) if kind else None
-        if rules and (rules.id or rules.statuses or rules.index):
+        if rules and (rules.id or rules.name or rules.statuses or rules.index):
             id = file_id(path, rules)
             yield _Document(path, kind.value, rules, fields, document.text, id)

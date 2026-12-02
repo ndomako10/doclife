@@ -31,6 +31,7 @@ review = true
 [types.adr]
 required = ["date"]
 id = "ADR-NNN"
+name = "ADR-NNN-*"
 statuses = ["Proposed", "Accepted"]
 index = "docs/ADRs/README.md"
 """
@@ -87,6 +88,7 @@ class TestLoadSettings:
         assert settings.types["policy"].review is True
         assert settings.types["adr"].required == ("date",)
         assert settings.types["adr"].id == "ADR-NNN"
+        assert settings.types["adr"].name == "ADR-NNN-*"
         assert settings.types["adr"].statuses == ("Proposed", "Accepted")
         assert settings.types["adr"].index == "docs/ADRs/README.md"
 
@@ -245,6 +247,37 @@ class TestIdPattern:
         text = '[types.adr]\nindex = "docs/ADRs/README.md"\n'
 
         with pytest.raises(SettingsError, match="'types.adr.index' needs an id"):
+            load_settings(write_settings(tmp_path, text))
+
+
+class TestNamePattern:
+    @pytest.mark.parametrize("name", ["*", "sop-*", "YYYY-MM-DD-*", "faq"])
+    def test_given_a_name_for_a_type_with_no_id_reads_it(self, tmp_path, name):
+        text = f'[types.sop]\nname = "{name}"\n'
+
+        assert load_settings(write_settings(tmp_path, text)).types["sop"].name == name
+
+    def test_given_a_name_that_does_not_start_with_the_id_names_the_key(self, tmp_path):
+        text = '[types.adr]\nid = "ADR-NNN"\nname = "YYYY-MM-DD-*"\n'
+
+        with pytest.raises(
+            SettingsError, match="'types.adr.name' must start with the id ADR-NNN"
+        ):
+            load_settings(write_settings(tmp_path, text))
+
+    @pytest.mark.parametrize("name", ["*-sop", "sop-*-x", "*-*"])
+    def test_given_a_star_before_the_end_names_the_key(self, tmp_path, name):
+        text = f'[types.sop]\nname = "{name}"\n'
+
+        with pytest.raises(
+            SettingsError, match=r"'types.sop.name' .*\* only at the end"
+        ):
+            load_settings(write_settings(tmp_path, text))
+
+    def test_given_an_empty_name_names_the_key(self, tmp_path):
+        text = '[types.sop]\nname = ""\n'
+
+        with pytest.raises(SettingsError, match="'types.sop.name' must not be empty"):
             load_settings(write_settings(tmp_path, text))
 
 

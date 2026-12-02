@@ -11,6 +11,7 @@ from doclife.rules import (
     INVALID_DATE,
     INVALID_ID,
     INVALID_LAST_REVIEWED,
+    INVALID_NAME,
     LABEL_SET_BY_PLACE,
     MISSING_DATE,
     MISSING_FIELD,
@@ -559,5 +560,29 @@ never mentions.
 
 Add a line naming the file to the index, such as
 `- [ADR-003: Cache](ADR-003-cache.md)`.
+""",
+    INVALID_NAME: """## What it checks
+
+For a type with a `name`, such as `ADR-NNN-*` or `YYYY-MM-DD-*`, that each
+file name, less its extension, has that form. The type's id comes first,
+`YYYY-MM-DD` is a real date, `*` is the title part, and anything else is
+matched as written. The title part is lowercase letters and digits, in
+words joined by single hyphens. A file whose id is wrong is reported as
+DL501 instead.
+
+## Why
+
+Names in one form sort together, read alike in links, and don't need
+quoting in a shell or escaping in a URL.
+
+## Example
+
+With `name = "ADR-NNN-*"`: `ADR-001-Retry Policy.md`. With
+`name = "YYYY-MM-DD-*"`: `2026-02-30-outage.md`, which has no such date.
+
+## How to fix
+
+Rename the file to the type's form, such as `ADR-001-retry-policy.md`,
+and update the links to it.
 """,
 }
