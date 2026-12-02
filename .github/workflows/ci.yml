@@ -103,10 +103,13 @@ jobs:
       - name: Test
         run: python -m pytest -q
       # Catches packaging mistakes the editable install hides: a missing
-      # module, entry point or license file.
+      # module, entry point or license file. The README's links are
+      # rewritten as the release does, at this commit, and checked (#38).
       - name: Build the wheel and run it from a clean environment
         run: |
+          python .github/scripts/readme_links.py absolute "$GITHUB_SHA"
           python -m pip wheel --no-deps --no-build-isolation --wheel-dir dist .
+          python .github/scripts/readme_links.py check dist/*
           python -m venv "$RUNNER_TEMP/clean"
           if [ -d "$RUNNER_TEMP/clean/Scripts" ]; then bin="$RUNNER_TEMP/clean/Scripts"; else bin="$RUNNER_TEMP/clean/bin"; fi
           "$bin/python" -m pip install --no-index --no-deps dist/*.whl
