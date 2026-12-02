@@ -5,13 +5,13 @@ tags: [cli, diagnostics, exit-codes, rule-codes, output-format]
 date: 2026-12-01
 date_created: 2026-12-01
 date_modified: 2026-12-01
-status: Proposed
+status: Accepted
 ---
 
 # ADR-002: Behave Like Git and Linters on the Command Line
 
 ## Status
-Proposed
+Accepted (2026-12-01)
 
 ## Context
 
