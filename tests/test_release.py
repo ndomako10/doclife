@@ -151,3 +151,10 @@ class TestToolchain:
 
         assert checkouts
         assert all("persist-credentials: false" in c for c in checkouts)
+
+    def test_no_one_line_run_holds_what_yaml_reads_as_a_key_or_comment(self):
+        # A plain YAML value can't hold ": " or " #"; GitHub then rejects
+        # the whole file. Commands with them go in a `run: |` block.
+        one_line = re.findall(r"^\s+run: ([^|>\n].*)$", workflow(), re.MULTILINE)
+
+        assert [r for r in one_line if ": " in r or " #" in r] == []
