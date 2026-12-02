@@ -19,6 +19,14 @@ class Field:
     line: int  # 1-based, in the whole document
 
 
+@dataclass(frozen=True)
+class Document:
+    """A document's text and its frontmatter, parsed once for every check."""
+
+    text: str
+    fields: dict[str, Field] | None  # None: no frontmatter
+
+
 def parse_frontmatter(text: str) -> dict[str, Field] | None:
     """The document's fields, or None when it has no closed leading block."""
     lines = text.splitlines()

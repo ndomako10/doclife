@@ -6,7 +6,8 @@ The sample type is an ADR, but nothing here is about ADRs: any type with an
 
 from pathlib import Path
 
-from doclife.ids import check_ids
+from doclife.frontmatter import Document, parse_frontmatter
+from doclife.ids import check_ids, index_files, needs_every_document
 from doclife.settings import TypeRules
 
 FOLDER = "docs/ADRs/"
@@ -34,6 +35,10 @@ def doc(
     return FOLDER + name, text
 
 
+def parsed(documents) -> dict[str, Document]:
+    return {path: Document(text, parse_frontmatter(text)) for path, text in documents}
+
+
 def index_of(*names: str) -> dict[str, str]:
     return {INDEX: "# ADRs\n\n" + "".join(f"- [{n}]({n})\n" for n in names)}
 
@@ -41,7 +46,7 @@ def index_of(*names: str) -> dict[str, str]:
 def check(*documents: tuple[str, str], indexes: dict[str, str] | None = None):
     names = [path.removeprefix(FOLDER) for path, _ in documents]
     return check_ids(
-        dict(documents), TYPES, index_of(*names) if indexes is None else indexes
+        parsed(documents), TYPES, index_of(*names) if indexes is None else indexes
     )
 
 
@@ -109,7 +114,7 @@ class TestIds:
 
     def test_given_another_type_shares_the_id_pattern_keeps_them_apart(self):
         types = {**TYPES, "note": TypeRules(id="ADR-NNN")}
-        documents = dict((doc(A), doc("ADR-001-note.md", type="note")))
+        documents = parsed((doc(A), doc("ADR-001-note.md", type="note")))
 
         assert check_ids(documents, types, index_of(A)) == []
 
@@ -163,4 +168,21 @@ class TestIndexes:
     def test_given_a_type_with_no_index_skips_the_index_check(self):
         types = {"adr": TypeRules(id="ADR-NNN")}
 
-        assert check_ids(dict([doc(A)]), types, {}) == []
+        assert check_ids(parsed([doc(A)]), types, {}) == []
+
+
+class TestWhatTheChecksRead:
+    def test_lists_each_index_file_once(self):
+        types = {
+            "adr": TypeRules(id="ADR-NNN", index=INDEX),
+            "rfc": TypeRules(id="RFC-NNNN", index=INDEX),
+            "plan": TypeRules(),
+        }
+
+        assert index_files(types) == {INDEX}
+
+    def test_given_a_type_with_an_id_needs_every_document(self):
+        assert needs_every_document(TYPES) is True
+
+    def test_given_only_statuses_checks_each_document_alone(self):
+        assert needs_every_document({"memo": TypeRules(statuses=("Sent",))}) is False

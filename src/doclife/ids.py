@@ -9,7 +9,7 @@ from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
-from doclife.frontmatter import Field, first_h1, parse_frontmatter
+from doclife.frontmatter import Document, Field, first_h1
 from doclife.idpatterns import compile_id
 from doclife.rules import (
     DUPLICATE_ID,
@@ -33,19 +33,30 @@ class _Document:
     id: str | None
 
 
+def index_files(types: Mapping[str, TypeRules]) -> set[str]:
+    """The index files the checks read, each once."""
+    return {rules.index for rules in types.values() if rules.index}
+
+
+def needs_every_document(types: Mapping[str, TypeRules]) -> bool:
+    """Whether checking one document needs the rest of its type: an id must
+    be unique, and an id named in a status must exist."""
+    return any(rules.id for rules in types.values())
+
+
 def check_ids(
-    documents: Mapping[str, str],
+    documents: Mapping[str, Document],
     types: Mapping[str, TypeRules],
     indexes: Mapping[str, str],
 ) -> list[Diagnostic]:
-    """Documents (path: text) of types with an id, statuses or an index.
+    """Documents, by path, of types with an id, statuses or an index.
 
     `indexes` holds each index file's text; an index missing from it lists
     nothing. A document with no frontmatter or no type is left to `check`.
     """
     found = []
-    for path, text in documents.items():
-        fields = parse_frontmatter(text)
+    for path, document in documents.items():
+        fields, text = document.fields, document.text
         kind = fields.get("type") if fields else None
         rules = types.get(kind.value) if kind else None
         if rules and (rules.id or rules.statuses or rules.index):
