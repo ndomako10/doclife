@@ -44,7 +44,9 @@ CI's actions are pinned by commit SHA.
   `CHANGELOG.md` with git-cliff. The tag is annotated, and its message is
   that version's changelog section
   (`git cliff --unreleased --tag vX.Y.Z --strip all`), so the release
-  notes need no git-cliff in CI.
+  notes need no git-cliff in CI. The tag is made with
+  `--cleanup=whitespace`: by default git drops message lines that start
+  with `#`, which are the section's headings.
 - **Build, attest, publish and release are separate jobs,** each with
   only the permissions it needs; the workflow's default is
   `contents: read`. The publish action's README advises to "try to
@@ -64,7 +66,8 @@ CI's actions are pinned by commit SHA.
     all projects using Trusted Publishing".
   - **release:** creates the GitHub release for the tag
     (`contents: write`), with the files attached and the tag's message as
-    its notes.
+    its notes. The message is read from the API: gh's option to take
+    notes from a tag reads a local clone, and the job has no checkout.
 - **The `pypi` environment is limited to `v*` tags and needs the owner's
   approval.** PyPI's docs call an environment "**optional but strongly
   recommended**". Approval is one click, and it means a pushed tag alone
@@ -110,3 +113,6 @@ None.
 ## Revisions
 
 - 2026-12-02: written.
+- 2026-12-02: from the 0.1.0 release, the tag keeps its headings with
+  `--cleanup=whitespace`, and the release job reads the tag's message
+  from the API.
