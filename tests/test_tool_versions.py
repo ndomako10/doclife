@@ -37,3 +37,32 @@ class TestPythonInstalls:
         from_lock = "--require-hashes --only-binary :all:" in command
         local_only = "--no-index --no-deps" in command
         assert from_lock or local_only
+
+
+class TestWorkflowLinters:
+    """actionlint and zizmor check the workflows (#35)."""
+
+    def test_when_ci_and_pre_commit_both_run_actionlint_they_use_one_version(self):
+        in_ci = re.findall(r"ACTIONLINT_VERSION: (\S+)", CI)
+        assert len(in_ci) == 1
+        assert in_ci == re.findall(r"/actionlint\n\s+rev: v(\S+)", PRE_COMMIT)
+
+    def test_ci_checks_actionlint_against_a_sha256_before_running_it(self):
+        assert re.search(r"ACTIONLINT_SHA256: [0-9a-f]{64}\n", CI)
+        assert '"${ACTIONLINT_SHA256}  ${archive}" | sha256sum --check' in CI
+
+    def test_pre_commit_builds_actionlint_from_source_not_a_docker_image(self):
+        assert re.search(
+            r"/actionlint\n\s+rev: \S+\n\s+hooks:\n\s+- id: actionlint\n", PRE_COMMIT
+        )
+
+    def test_zizmor_comes_from_the_hash_lock(self):
+        assert re.search(r"^zizmor==\S+ \\\n\s+--hash=sha256:", LOCK, re.MULTILINE)
+        assert "zizmor-pre-commit" not in PRE_COMMIT
+        assert re.search(
+            r"- id: zizmor\n(?:\s+\w+:.*\n)*?\s+entry: \./\.venv/Scripts/zizmor",
+            PRE_COMMIT,
+        )
+
+    def test_ci_runs_zizmor_over_the_workflows(self):
+        assert re.search(r"^\s+zizmor .*\.github/workflows", CI, re.MULTILINE)

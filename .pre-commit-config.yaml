@@ -15,6 +15,13 @@ repos:
     hooks:
       - id: gitleaks
 
+  # Built from source with Go, which checks each module against go.sum;
+  # pre-commit installs Go when it's missing. Not the Docker image (#35).
+  - repo: https://github.com/rhysd/actionlint
+    rev: v1.7.12
+    hooks:
+      - id: actionlint
+
   - repo: local
     hooks:
       - id: conventional-commit
@@ -24,6 +31,14 @@ repos:
         stages: [commit-msg]
         entry: '\A(Merge |(fixup|squash|amend)! |(build|chore|ci|docs|feat|fix|perf|refactor|revert|style|test)(\([^()\n]+\))?!?: \S)'
         args: [--multiline, --negate]
+
+      # zizmor from the hash-locked venv, not its own hook repo, which
+      # pre-commit would install from PyPI without hashes (#35).
+      - id: zizmor
+        name: zizmor
+        entry: ./.venv/Scripts/zizmor.exe --offline
+        language: system
+        files: ^\.github/workflows/
 
       - id: pytest
         name: pytest

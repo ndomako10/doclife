@@ -5,3 +5,5 @@ ruff==0.17.6
 setuptools==84.2.1
 # Builds the release's sdist and wheel, with setuptools from this lock (ADR-004).
 build==1.6.1
+# Audits the GitHub Actions workflows for security problems (#35).
+zizmor==1.33.1
