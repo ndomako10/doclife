@@ -39,6 +39,11 @@ class TestText:
     def test_given_none_writes_nothing(self, root):
         assert render([], "text", root) == ""
 
+    def test_given_a_prefix_still_shows_paths_from_the_current_folder(self, root):
+        assert render([MISSING], "text", root, prefix="cfg/").startswith(
+            "docs/plan.md:3:1:"
+        )
+
 
 class TestJson:
     def test_given_diagnostics_writes_a_list_of_objects(self, root):
@@ -63,6 +68,11 @@ class TestJson:
 
         assert entry["path"] == "../docs/plan.md"
 
+    def test_given_a_prefix_still_shows_paths_from_the_current_folder(self, root):
+        [entry] = json.loads(render([MISSING], "json", root, prefix="cfg/"))
+
+        assert entry["path"] == "docs/plan.md"
+
 
 class TestGithub:
     def test_given_diagnostics_writes_an_error_annotation_each(self, root):
@@ -80,6 +90,11 @@ class TestGithub:
         from_subfolder(root, monkeypatch)
 
         assert "file=docs/plan.md," in render([MISSING], "github", root)
+
+    def test_given_the_settings_folder_prefix_puts_it_before_each_path(self, root):
+        output = render([MISSING], "github", root, prefix="cfg/")
+
+        assert output.startswith("::error file=cfg/docs/plan.md,")
 
     def test_escapes_percent_and_line_breaks_in_the_message(self, root):
         diagnostic = Diagnostic(

@@ -16,10 +16,17 @@ _MESSAGE_ESCAPES = str.maketrans(_MESSAGE)
 _PROPERTY_ESCAPES = str.maketrans({**_MESSAGE, ":": "%3A", ",": "%2C"})
 
 
-def render(diagnostics: Sequence[Diagnostic], output_format: str, root: Path) -> str:
+def render(
+    diagnostics: Sequence[Diagnostic],
+    output_format: str,
+    root: Path,
+    *,
+    prefix: str = "",
+) -> str:
     """The diagnostics as stdout should show them. text and json show
-    paths from the current folder; github from the repo root, since GitHub
-    places an annotation by its path in the repository."""
+    paths from the current folder; github from the repo's top folder, since
+    GitHub places an annotation by its path in the repository. prefix is
+    root's folder from the top one, as git gives it ("cfg/", or "")."""
     if output_format == "json":
         entries = [
             {
@@ -35,7 +42,7 @@ def render(diagnostics: Sequence[Diagnostic], output_format: str, root: Path) ->
         return json.dumps(entries, indent=2, ensure_ascii=False) + "\n"
     if output_format == "github":
         return "".join(
-            f"::error file={d.path.as_posix().translate(_PROPERTY_ESCAPES)},"
+            f"::error file={(prefix + d.path.as_posix()).translate(_PROPERTY_ESCAPES)},"
             f"line={d.line},col={d.column},title={d.rule.code}::"
             f"{d.message.translate(_MESSAGE_ESCAPES)}\n"
             for d in diagnostics

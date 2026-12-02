@@ -48,6 +48,12 @@ def tracked_files(root: Path) -> list[str]:
     return [path for path in _git(["git", "ls-files", "-z"], root).split("\0") if path]
 
 
+def repo_prefix(root: Path) -> str:
+    """root's folder from the repo's top one, ending in /: "cfg/", or ""
+    at the top."""
+    return _git(["git", "rev-parse", "--show-prefix"], root).rstrip("\n")
+
+
 def _git(command: list[str], root: Path) -> str:
     try:
         return subprocess.run(

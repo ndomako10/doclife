@@ -10,7 +10,7 @@ from pathlib import Path
 from doclife.check import check_documents
 from doclife.files import is_document
 from doclife.frontmatter import parse_frontmatter
-from doclife.git import GitError, last_commit_dates, tracked_files
+from doclife.git import GitError, last_commit_dates, repo_prefix, tracked_files
 from doclife.ids import index_files, needs_every_document
 from doclife.names import comparable
 from doclife.output import FORMATS, render, shown
@@ -128,7 +128,8 @@ def _check(
     diagnostics = check_documents(
         texts, settings, today, last_commit_dates(root), indexes, report=report
     )
-    sys.stdout.write(render(diagnostics, output_format, root))
+    prefix = repo_prefix(root) if output_format == "github" else ""
+    sys.stdout.write(render(diagnostics, output_format, root, prefix=prefix))
     if diagnostics:
         count = len(diagnostics)
         print(f"{count} problem{'' if count == 1 else 's'}", file=sys.stderr)

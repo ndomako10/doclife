@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 import pytest
 
-from doclife.git import GitError, last_commit_dates, tracked_files
+from doclife.git import GitError, last_commit_dates, repo_prefix, tracked_files
 
 ROOT = Path("/repo")
 
@@ -106,3 +106,32 @@ class TestFromASubfolder:
         folder = git_repo / "cfg"
 
         assert set(last_commit_dates(folder)) == set(tracked_files(folder))
+
+    def test_repo_prefix_gives_the_folder_from_the_top_one(self, git_repo):
+        commit(git_repo, {"cfg/docs/a.md": "a\n"})
+
+        assert repo_prefix(git_repo / "cfg" / "docs") == "cfg/docs/"
+
+    def test_repo_prefix_at_the_top_folder_is_empty(self, git_repo):
+        commit(git_repo, {"a.md": "a\n"})
+
+        assert repo_prefix(git_repo) == ""
+
+
+class TestRepoPrefix:
+    def test_asks_git_for_the_prefix_in_root(self):
+        with run_returning("cfg/\n") as run:
+            assert repo_prefix(ROOT) == "cfg/"
+
+        assert run.call_args.args[0] == ["git", "rev-parse", "--show-prefix"]
+        assert run.call_args.kwargs["cwd"] == ROOT
+
+    def test_given_a_folder_that_is_not_a_git_repo_raises_a_git_error(self):
+        failure = subprocess.CalledProcessError(
+            128, ["git"], stderr="fatal: not a git repository"
+        )
+        with (
+            patch("doclife.git.subprocess.run", side_effect=failure),
+            pytest.raises(GitError, match="not a git repository"),
+        ):
+            repo_prefix(ROOT)

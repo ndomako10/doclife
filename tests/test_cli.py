@@ -316,7 +316,10 @@ class TestCheckCommand:
         assert main(["check", "--output-format", "json"], today=TODAY) == 0
         assert json.loads(capsys.readouterr().out) == []
 
-    def test_when_asked_for_github_writes_annotations(self, checked_repo, capsys):
+    def test_when_asked_for_github_writes_annotations(
+        self, checked_repo, monkeypatch, capsys
+    ):
+        monkeypatch.setattr("doclife.cli.repo_prefix", lambda root: "")
         write(checked_repo, "docs/plan.md", NO_OWNER)
 
         assert main(["check", "--output-format", "github"], today=TODAY) == 1
@@ -480,6 +483,30 @@ class TestSettingsBelowTheRepoTop:
     ):
         assert main(["check", "--config", "cfg/doclife.toml"], today=TODAY) == 1
         assert capsys.readouterr().out == "cfg/plan.md:" + STALE_MESSAGE
+
+    @pytest.mark.parametrize(
+        ("folder", "config"), [("cfg", []), (".", ["--config", "cfg/doclife.toml"])]
+    )
+    def test_github_annotations_give_paths_from_the_repo_top(
+        self, settings_below_top, monkeypatch, capsys, folder, config
+    ):
+        monkeypatch.chdir(settings_below_top / folder)
+
+        args = ["check", *config, "--output-format", "github"]
+        assert main(args, today=TODAY) == 1
+        assert capsys.readouterr().out.startswith(
+            "::error file=cfg/plan.md,line=4,col=1,title=DL304::"
+        )
+
+    def test_when_not_asked_for_github_does_not_ask_git_for_the_prefix(
+        self, settings_below_top, monkeypatch
+    ):
+        def not_needed(root):
+            raise AssertionError("asked git for the prefix")
+
+        monkeypatch.setattr("doclife.cli.repo_prefix", not_needed, raising=False)
+
+        assert main(["check", "--config", "cfg/doclife.toml"], today=TODAY) == 1
 
 
 class TestConfigOption:
