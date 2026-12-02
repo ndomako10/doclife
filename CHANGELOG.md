@@ -1,0 +1,58 @@
+# Changelog
+
+All notable changes to doclife are recorded here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
+[Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [0.1.0] - 2026-12-02
+
+### Added
+
+- **cli:** Report the installed version
+- **settings:** Read and validate a repo's doclife.toml
+- **frontmatter:** Read a document's fields with their line numbers
+- **checks:** Check the fields each document type needs
+- **globs:** Match paths as git's glob pathspecs do
+- **settings:** Reject invalid globs and place labels when loading
+- **checks:** Check each document's type and label against its place
+- **git:** Read each file's last commit date from git
+- **settings:** Let a type name the fields that must be dates
+- **checks:** Check each document's dates
+- **settings:** Require include, the files that are documents
+- **files:** Tell documents from other files by include and exclude
+- **stamp:** Set date_modified to today, keeping line endings
+- **cli:** Add the stamp command
+- **git:** List tracked files with git ls-files
+- **settings:** Require a review period when a type is reviewed
+- **review:** List documents due for review
+- **cli:** Add the review-due command with --exit-zero
+- **frontmatter:** Find a document's first H1
+- **settings:** Give any type an id, statuses and an index
+- **ids:** Check ids, statuses and indexes on any type
+- **ids:** Take parsed documents and name what the checks read
+- **check:** Run every check over a repo's documents
+- **cli:** Add the check command
+- **settings:** Spell settings keys in kebab-case
+- **rules:** Select rules by code, name or group
+- **frontmatter:** Read doclife: ignore comments
+- **settings:** Add ignore and per-file-ignores
+- **check:** Switch rules off in settings and frontmatter
+- **output:** Write diagnostics as text, json or github annotations
+- **check:** Add --output-format
+- **rules:** Explain each rule
+- **cli:** Add the rule command and --config
+- **places:** A place that allows one type supplies it
+- **hooks:** Publish pre-commit hooks for stamp and check
+
+### Fixed
+
+- **checks:** Skip the place check when no places are set
+- **review:** Fail clearly when a reviewed type has no review period
+- **ids:** Match an index entry as a whole file name
+- **cli:** Write output as UTF-8 on every platform
+- **stamp:** Keep a byte order mark when stamping
+- **cli:** Read documents that start with a byte order mark
+- **check:** Match accented names in either Unicode form
+- **git:** Read commit dates from the settings folder
+- **output:** Github paths from the repo's top folder
+- **git:** Read no commit dates before a repo's first commit
