@@ -3,7 +3,7 @@
 import pytest
 
 from doclife.rule_docs import EXPLANATIONS, explain
-from doclife.rules import MISSING_FIELD, RULES
+from doclife.rules import MISSING_FIELD, MISSING_TYPE, RULES
 
 HEADINGS = ("## What it checks", "## Why", "## Example", "## How to fix")
 
@@ -22,6 +22,11 @@ class TestExplanations:
 
         assert -1 not in found
         assert found == sorted(found)
+
+
+class TestMissingTypeExplanation:
+    def test_says_a_place_with_one_type_supplies_it(self):
+        assert "place that allows only one type" in EXPLANATIONS[MISSING_TYPE]
 
 
 class TestExplain:

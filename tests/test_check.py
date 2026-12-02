@@ -166,3 +166,77 @@ class TestIgnores:
         diagnostics = check(texts, committed=STALE, settings=ignoring("DL102"))
 
         assert found(diagnostics) == [("docs/plan.md", "DL304")]
+
+
+# docs/runbooks and docs/ADRs each take one type, so they supply it.
+SUPPLYING = Settings(
+    include=("**/*.md",),
+    places=(
+        Place("docs/runbooks/**", ("runbook",)),
+        Place("docs/ADRs/**", ("adr",)),
+        Place("docs/**", ("plan", "adr")),
+    ),
+    types={
+        "runbook": TypeRules(required=("owner",), dates=("date_tested",)),
+        "plan": TypeRules(),
+        "adr": TypeRules(id="ADR-NNN"),
+    },
+)
+RUNBOOK = "docs/runbooks/restore.md"
+UNTYPED = f"---\nowner: sam\n{DATES}---\n# Restore\n"
+
+
+def untyped_adr(number: str) -> str:
+    return f"---\n{DATES}---\n# ADR-{number}: Retry\n"
+
+
+class TestTypeSuppliedByPlace:
+    def test_given_no_type_in_a_place_with_one_type_reports_nothing(self):
+        assert check({RUNBOOK: UNTYPED}, settings=SUPPLYING) == []
+
+    def test_given_an_empty_type_in_a_place_with_one_type_reports_nothing(self):
+        text = UNTYPED.replace("---\n", "---\ntype:\n", 1)
+
+        assert check({RUNBOOK: text}, settings=SUPPLYING) == []
+
+    def test_applies_the_supplied_types_required_fields(self):
+        text = UNTYPED.replace("owner: sam\n", "")
+
+        [diagnostic] = check({RUNBOOK: text}, settings=SUPPLYING)
+
+        assert diagnostic.rule.code == "DL102"
+        assert diagnostic.message == "'owner' missing (required for type runbook)"
+
+    def test_applies_the_supplied_types_dates(self):
+        text = UNTYPED.replace("---\n#", "date_tested: soon\n---\n#")
+
+        assert found(check({RUNBOOK: text}, settings=SUPPLYING)) == [(RUNBOOK, "DL302")]
+
+    def test_applies_the_supplied_types_id_checks(self):
+        texts = {A: untyped_adr("001"), B: untyped_adr("001")}
+
+        assert sorted(found(check(texts, settings=SUPPLYING))) == [
+            (B, "DL502"),
+            (A, "DL502"),
+        ]
+
+    def test_given_a_type_written_in_the_document_keeps_it(self):
+        text = UNTYPED.replace("---\n", "---\ntype: plan\n", 1)
+
+        assert found(check({RUNBOOK: text}, settings=SUPPLYING)) == [(RUNBOOK, "DL202")]
+
+    def test_given_no_type_in_a_place_with_several_types_reports_it(self):
+        assert found(check({"docs/notes.md": UNTYPED}, settings=SUPPLYING)) == [
+            ("docs/notes.md", "DL103")
+        ]
+
+    def test_given_no_type_and_no_place_reports_both(self):
+        assert sorted(found(check({"notes.md": UNTYPED}, settings=SUPPLYING))) == [
+            ("notes.md", "DL103"),
+            ("notes.md", "DL201"),
+        ]
+
+    def test_given_no_frontmatter_in_a_place_with_one_type_reports_it(self):
+        assert found(check({RUNBOOK: "# Restore\n"}, settings=SUPPLYING)) == [
+            (RUNBOOK, "DL101")
+        ]

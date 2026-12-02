@@ -25,7 +25,7 @@ from doclife.rules import (
     Diagnostic,
     Rule,
 )
-from doclife.settings import Settings, TypeRules
+from doclife.settings import Place, Settings, TypeRules
 
 FIXED_DATES = ("date_created", "date_modified")  # every document has both
 REVIEW_NEVER = "never"  # last_reviewed for a document not yet reviewed
@@ -73,6 +73,25 @@ def check_fields(
     return diagnostics
 
 
+def find_place(path: str, settings: Settings) -> Place | None:
+    """The first place whose glob matches the path, from the repo root."""
+    return next((p for p in settings.places if glob_match(p.path, path)), None)
+
+
+def with_supplied_type(
+    path: str, fields: dict[str, Field] | None, settings: Settings
+) -> dict[str, Field] | None:
+    """The fields, with the type its place supplies when the document sets
+    none and the place allows only one (ADR-001)."""
+    if fields is None or ("type" in fields and fields["type"].value):
+        return fields
+    place = find_place(path, settings)
+    if place is None or len(place.types) != 1:
+        return fields
+    line = fields["type"].line if "type" in fields else 1
+    return {**fields, "type": Field(place.types[0], line)}
+
+
 def check_place(
     path: Path, fields: dict[str, Field] | None, settings: Settings
 ) -> list[Diagnostic]:
@@ -82,9 +101,7 @@ def check_place(
     frontmatter or type is check_fields' to report."""
     if fields is None:
         return []
-    place = next(
-        (p for p in settings.places if glob_match(p.path, path.as_posix())), None
-    )
+    place = find_place(path.as_posix(), settings)
     if place is None and settings.places:
         return [Diagnostic(path, NO_PLACE, "matches no place in doclife.toml")]
 

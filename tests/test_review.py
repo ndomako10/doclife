@@ -6,7 +6,7 @@ import pytest
 
 from doclife.frontmatter import parse_frontmatter
 from doclife.review import Due, review_due
-from doclife.settings import Settings, TypeRules
+from doclife.settings import Place, Settings, TypeRules
 
 TODAY = date(2026, 6, 15)
 SETTINGS = Settings(
@@ -76,3 +76,16 @@ class TestReviewDue:
         settings = Settings(include=("**/*.md",), types={"plan": TypeRules()})
 
         assert review_due([document("a.md", "type: plan")], settings, TODAY) == []
+
+    def test_given_no_type_in_a_place_with_one_reviewed_type_lists_it(self):
+        settings = Settings(
+            include=("**/*.md",),
+            review_after_days=365,
+            places=(Place("policies/**", ("policy",)),),
+            types=SETTINGS.types,
+        )
+        documents = [document("policies/leave.md", "last_reviewed: never")]
+
+        assert review_due(documents, settings, TODAY) == [
+            Due("policies/leave.md", None)
+        ]

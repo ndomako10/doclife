@@ -130,7 +130,9 @@ needs it, take it out of `required`.
     MISSING_TYPE: """\
 ## What it checks
 
-That the document has a `type` field, and that it isn't empty.
+That the document has a type: a `type` field that isn't empty, or a
+place that allows only one type, which supplies it to the documents in
+that place that don't set one.
 
 ## Why
 
@@ -149,7 +151,9 @@ date_modified: 2026-06-01
 ## How to fix
 
 Add the document's type, such as `type: plan`, matching a table under
-`[types]` when the type has rules of its own.
+`[types]` when the type has rules of its own. Or, when every document in a
+folder has the same type, give the folder a place that allows only that
+type.
 """,
     UNKNOWN_RULE: """\
 ## What it checks

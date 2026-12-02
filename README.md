@@ -12,7 +12,8 @@ number of repos first.
 ## What it will do
 
 - Check that each document has the fields its type requires, and that
-  each folder holds only the types allowed there.
+  each folder holds only the types allowed there. A folder that allows one
+  type supplies it, so its documents needn't write `type`.
 - Stamp `date_modified` on commit, and fail when a document's date is older
   than its last commit.
 - List documents whose `last_reviewed` is `never` or older than a set

@@ -4,6 +4,7 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import date, timedelta
 
+from doclife.checks import with_supplied_type
 from doclife.frontmatter import Field, parse_date
 from doclife.settings import Settings
 
@@ -31,6 +32,7 @@ def review_due(
     period = timedelta(days=settings.review_after_days)
     due = []
     for path, fields in documents:
+        fields = with_supplied_type(path, fields, settings)
         kind = fields.get("type") if fields else None
         rules = settings.types.get(kind.value) if kind else None
         if not rules or not rules.review:

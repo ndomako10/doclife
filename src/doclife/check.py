@@ -4,7 +4,12 @@ from collections.abc import Collection, Mapping
 from datetime import date
 from pathlib import Path
 
-from doclife.checks import check_dates, check_fields, check_place
+from doclife.checks import (
+    check_dates,
+    check_fields,
+    check_place,
+    with_supplied_type,
+)
 from doclife.frontmatter import Document, ignore_comments, parse_frontmatter
 from doclife.globs import glob_match
 from doclife.ids import check_ids
@@ -27,7 +32,10 @@ def check_documents(
     repo root, since the id checks compare each one with the rest of its
     type."""
     documents = {
-        name: Document(text, parse_frontmatter(text)) for name, text in texts.items()
+        name: Document(
+            text, with_supplied_type(name, parse_frontmatter(text), settings)
+        )
+        for name, text in texts.items()
     }
     diagnostics = []
     ignored: dict[str, set[Rule]] = {}
