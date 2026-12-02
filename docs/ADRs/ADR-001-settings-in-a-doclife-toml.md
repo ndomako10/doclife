@@ -42,7 +42,9 @@ with `tomllib` from the standard library.
 
 - **A `doclife.toml` at the repo root holds the rules.** It's found by
   walking up from the current folder, as git finds `.git`; the nearest
-  one wins.
+  one wins. Its folder is where every path in it starts, and what doclife
+  checks, even when that folder is below the repo's top folder; git's
+  paths and commit dates are read from that folder too.
 - **No file is an error, not a set of defaults.** A repo that hasn't said
   what its rules are gets a message saying so, not a check against rules it
   never chose.
@@ -177,3 +179,4 @@ index = "docs/ADRs/README.md"     # lists every ADR
 - 2026-12-01: keys are kebab-case; `review_after_days` becomes
   `review-after-days` (#19).
 - 2026-12-01: `ignore` and `per-file-ignores`, checked at load (#15).
+- 2026-12-01: a settings file below the repo's top folder works (#20).
