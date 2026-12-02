@@ -62,6 +62,18 @@ class TestPlaceTypes:
         assert check_place(Path("docs/leave.md"), None, SETTINGS) == []
 
 
+class TestNoPlaces:
+    def test_given_settings_with_no_places_checks_no_place(self):
+        settings = Settings(label=None)
+
+        assert check("anywhere/leave.md", "type: policy", settings=settings) == []
+
+    def test_given_no_places_still_needs_each_document_to_set_its_label(self):
+        settings = Settings(label=SETTINGS.label)
+
+        assert codes(check("leave.md", "type: policy", settings=settings)) == ["DL203"]
+
+
 class TestPlaceLabels:
     def test_given_a_place_with_no_label_needs_the_document_to_set_one(self):
         [diagnostic] = check("docs/ADRs/ADR-001-a.md", "type: adr")

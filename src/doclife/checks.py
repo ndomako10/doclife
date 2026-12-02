@@ -77,19 +77,20 @@ def check_place(
     path: Path, fields: dict[str, Field] | None, settings: Settings
 ) -> list[Diagnostic]:
     """The document's type and label against the first place that matches
-    its path, relative to the repo root. Missing frontmatter or type is
-    check_fields' to report."""
+    its path, relative to the repo root. Places are opt-in: with none, only
+    the label is checked, and each document sets its own. Missing
+    frontmatter or type is check_fields' to report."""
     if fields is None:
         return []
     place = next(
         (p for p in settings.places if glob_match(p.path, path.as_posix())), None
     )
-    if place is None:
+    if place is None and settings.places:
         return [Diagnostic(path, NO_PLACE, "matches no place in doclife.toml")]
 
     diagnostics = []
     kind = fields.get("type")
-    if kind and kind.value and kind.value not in place.types:
+    if place and kind and kind.value and kind.value not in place.types:
         allowed = ", ".join(sorted(place.types))
         diagnostics.append(
             Diagnostic(
@@ -106,7 +107,7 @@ def check_place(
         return diagnostics
     field = fields.get(label.field)
     values = ", ".join(label.values)
-    if place.label is not None:
+    if place and place.label is not None:
         if field is not None:
             diagnostics.append(
                 Diagnostic(
