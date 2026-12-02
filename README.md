@@ -195,6 +195,22 @@ repos:
         types: [markdown]
 ```
 
+## In CI
+
+Fetch the full history. DL304 compares each document's `date_modified`
+with its last commit, and in a shallow clone, which `actions/checkout`
+makes by default, git can't date a file whose last commit is older than
+the clone. `check` skips DL304 for those files and says how many on
+stderr, so a shallow CI run checks less than it seems to.
+
+```yaml
+- uses: actions/checkout@v7  # pin to a commit SHA
+  with:
+    fetch-depth: 0
+- run: pip install doclife  # pin the version, or install with hashes
+- run: doclife check --output-format github
+```
+
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for setting up, how changes are
