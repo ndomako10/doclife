@@ -45,6 +45,11 @@ with `tomllib` from the standard library.
   one wins. Its folder is where every path in it starts, and what doclife
   checks, even when that folder is below the repo's top folder; git's
   paths and commit dates are read from that folder too.
+- **Frontmatter, not links.** doclife reads each document's frontmatter,
+  its first H1 and the index that lists it. It doesn't follow links
+  between documents or paths named elsewhere in the repo: links are a link
+  checker's job, such as lychee's, or a repo's own tooling's. Rules that
+  need links are out of scope.
 - **No file is an error, not a set of defaults.** A repo that hasn't said
   what its rules are gets a message saying so, not a check against rules it
   never chose.
@@ -129,13 +134,7 @@ index = "docs/ADRs/README.md"     # lists every ADR
 
 ## Open questions
 
-- **Link checks.** The original also fails a link to a missing page, and a
-  link from a page to one with a higher label. Dead links are what link
-  checkers such as lychee already do; the label rule isn't. Settled by
-  deciding whether doclife takes the label rule only.
-- **Paths cited outside the docs.** The original checks that every docs
-  path named in code or config still exists. Useful, but not about
-  frontmatter. Settled with the link question.
+None.
 
 ## Alternatives considered
 
@@ -151,6 +150,35 @@ index = "docs/ADRs/README.md"     # lists every ADR
   standard library, which would be doclife's first runtime dependency.
 - **Command-line flags.** Too many rules, and they'd be repeated in every
   hook and CI step.
+- **Checking links to missing pages,** as the original did. Turned down:
+  lychee and other link checkers already do it, and do it better.
+- **A rule that a page may not link to one with a higher label,** as the
+  original had, built into doclife. No link checker can do this alone,
+  since only doclife knows the labels. Turned down as built in: doclife
+  would need to read links in Markdown bodies, skipping code spans and
+  fenced blocks and handling reference links and HTML, which means writing
+  part of a Markdown parser with the standard library. The harm also shows
+  at publishing time, where a site generator's link checks often catch
+  it. Taking links from a link checker in a format doclife defines was
+  considered too ([#22](https://github.com/ndomako10/doclife/issues/22)):
+  resolving paths, filtering targets, and keeping a format and a recipe
+  for each link checker would bring link handling into doclife under
+  another name. A repo that wants the rule builds it from its link
+  checker's output and doclife's resolved labels, which `doclife list`
+  will give ([#23](https://github.com/ndomako10/doclife/issues/23)).
+- **Checking that docs paths named in code or config still exist,** as
+  the original did. Turned down: it isn't about documents' frontmatter,
+  and which strings count as a docs path, and which are placeholders,
+  differs by repo, so it's guesswork or a settings section of its own.
+  Adding it later wouldn't break anything.
+- **Exactly one H1 in each document,** as the original checked. Left to
+  markdownlint, whose MD025 rule already does it, the same way links are
+  left to a link checker. doclife reads the first H1 only to match it
+  against the file's id.
+- **Checking that a field such as `aliases` holds a list.** Left to the
+  tooling that reads the field. doclife's frontmatter reader takes each
+  value as a string on purpose (it isn't YAML), so checking the form of a
+  value it never uses would start a YAML parser by the back door.
 
 ## Consequences
 
@@ -159,6 +187,9 @@ index = "docs/ADRs/README.md"     # lists every ADR
   interface. Once 1.0 is out, renaming a key is a major version.
 - Porting the checks ([#3](https://github.com/ndomako10/doclife/issues/3))
   starts with reading and validating this file.
+- A repo moving from the original checker keeps its link checks in its
+  own tooling, or moves them to a link checker. Until `doclife list`
+  (#23), a label rule there needs its own copy of the folder labels.
 
 ## Revisions
 
@@ -180,3 +211,7 @@ index = "docs/ADRs/README.md"     # lists every ADR
   `review-after-days` (#19).
 - 2026-12-01: `ignore` and `per-file-ignores`, checked at load (#15).
 - 2026-12-01: a settings file below the repo's top folder works (#20).
+- 2026-12-01: open questions settled: no link checks or cited paths in
+  doclife; a repo's own label rule reads doclife's labels (#18, #23).
+- 2026-12-01: one H1 and list-valued fields left to markdownlint and a
+  repo's own tooling.

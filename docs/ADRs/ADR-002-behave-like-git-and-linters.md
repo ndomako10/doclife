@@ -90,7 +90,9 @@ where each kind of output goes, below.
   labels, `DL3xx` dates, `DL4xx` review, `DL5xx` ids and indexes. Names are kebab-case
   (`missing-field`). Settings and comments take either, and a prefix
   (`DL3`) takes a whole group. A code is never reused: a removed rule
-  leaves a gap.
+  leaves a gap. Within a group, codes were given in the order the checks
+  were ported and are fixed from 0.1.0; a new rule takes the next free
+  code in its group.
 - **Every rule is on unless switched off.** doclife has few rules, all
   about the settings a repo chose, so there is no `select`. Rules are
   switched off with `ignore = [...]` for the repo, `[per-file-ignores]` by
@@ -136,10 +138,7 @@ where each kind of output goes, below.
 
 ## Open questions
 
-- **Rule numbers within each group.** Assigned as each check is ported,
-  in the order its tests are written. Fixed once released.
-- **More output formats** (sarif, junit). Adding a format is backwards
-  compatible; settled when someone needs one.
+None.
 
 ## Alternatives considered
 
@@ -165,6 +164,10 @@ where each kind of output goes, below.
 - **Flags on one command** (`doclife --stamp`), as the original had.
   Turned down: subcommands each get their own help and options, and git
   users expect them.
+- **sarif and junit output** for code-scanning and test dashboards. Not
+  built for 0.1.0: text, json and github cover a terminal, scripts and
+  pull requests. Adding a format later breaks nothing, so it waits until
+  someone needs one.
 
 ## Consequences
 
@@ -194,3 +197,5 @@ where each kind of output goes, below.
 - 2026-12-01: what each output format shows and where (#16).
 - 2026-12-01: what `rule` prints, and where `--config` goes (#17).
 - 2026-12-01: github paths are from the repo's top folder (#21).
+- 2026-12-01: open questions settled: rule numbers fixed from 0.1.0;
+  sarif and junit wait for a need (#18).
