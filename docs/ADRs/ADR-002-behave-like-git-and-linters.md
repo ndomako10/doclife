@@ -113,6 +113,13 @@ where each kind of output goes, below.
   rule in settings stops doclife (exit 2); in a comment it's a problem,
   `DL104 unknown-rule`, at the comment's line. Ignores apply to `check`:
   `review-due` is a report, and a type leaves it with `review = false`.
+- **After 0.1.0, changes add rather than alter.** A repo's results
+  shouldn't change because it upgraded doclife. So a new rule fires only
+  for a setting that asks for it, such as a type listing the fields or
+  sections it needs. New behaviour comes as a new setting, option or
+  command, and a default changes only to fix a bug. This holds before 1.0
+  too, although semantic versioning would allow breaking changes in a
+  minor release there.
 - **Exit codes as ruff's.** `0`: no problems, or none left after ignores.
   `1`: problems found. `2`: doclife couldn't run, such as missing or
   invalid settings, not a git repo, or bad arguments (argparse already
@@ -199,3 +206,5 @@ None.
 - 2026-12-01: github paths are from the repo's top folder (#21).
 - 2026-12-01: open questions settled: rule numbers fixed from 0.1.0;
   sarif and junit wait for a need (#18).
+- 2026-12-01: after 0.1.0, new rules and behaviour come behind a setting,
+  option or command, and defaults change only for bugs (#27).
