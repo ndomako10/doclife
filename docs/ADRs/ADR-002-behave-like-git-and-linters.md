@@ -4,14 +4,14 @@ project: doclife
 tags: [cli, diagnostics, exit-codes, rule-codes, output-format]
 date: 2026-12-01
 date_created: 2026-12-01
-date_modified: 2026-12-01
+date_modified: 2026-12-02
 status: Accepted
 ---
 
 # ADR-002: Behave Like Git and Linters on the Command Line
 
 ## Status
-Accepted (2026-12-01)
+Accepted (2026-12-02; first accepted 2026-12-01)
 
 ## Context
 
@@ -130,6 +130,15 @@ where each kind of output goes, below.
   fails and notifies someone; `--exit-zero` lists them and exits 0, as
   ruff's flag does, for a person running it by hand. It still exits 2
   when doclife couldn't run.
+- **A shallow clone is checked with the dates git can know.** In a
+  shallow clone, such as `actions/checkout` makes by default, git shows
+  each boundary commit (listed in `.git/shallow`) as adding every file,
+  so a file whose last commit is a boundary has no known commit date. It
+  is left out of the checks that need one (DL304), as an uncommitted file
+  is; files changed after the boundary keep their real dates. `check`
+  runs every other rule, exits as usual, and says on stderr how many
+  documents it couldn't date and that a full history
+  (`fetch-depth: 0`) checks them.
 - **Output formats.** `--output-format text` (default), `json` (a list of
   objects with `path`, `line`, `column`, `code`, `name`, `message`) and
   `github` (`::error file=…,line=…,col=…,title=DL102::…` annotations),
@@ -175,6 +184,11 @@ None.
   built for 0.1.0: text, json and github cover a terminal, scripts and
   pull requests. Adding a format later breaks nothing, so it waits until
   someone needs one.
+- **Exit 2 in a shallow clone** until the full history is fetched.
+  Turned down: every other rule can still run, and a CI job that checks
+  nothing until its checkout is changed costs more than one that checks
+  DL304 only where git knows the date. The pre-commit hook, run with
+  the full history, still checks every date.
 
 ## Consequences
 
@@ -208,3 +222,7 @@ None.
   sarif and junit wait for a need (#18).
 - 2026-12-01: after 0.1.0, new rules and behaviour come behind a setting,
   option or command, and defaults change only for bugs (#27).
+- 2026-12-02: reopened to Provisional for #41: in a shallow clone, files
+  whose last commit is a boundary have no commit date, and stderr says
+  how many.
+- 2026-12-02: accepted again, with #41 built.
