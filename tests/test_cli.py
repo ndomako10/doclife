@@ -1,4 +1,5 @@
 import io
+import json
 from datetime import date
 from importlib.metadata import version
 
@@ -294,6 +295,38 @@ class TestCheckCommand:
         main(["check"], today=TODAY)
 
         assert "2 problems" in capsys.readouterr().err
+
+    def test_when_asked_for_json_writes_the_problems_as_json(
+        self, checked_repo, capsys
+    ):
+        write(checked_repo, "docs/plan.md", NO_OWNER)
+
+        assert main(["check", "--output-format", "json"], today=TODAY) == 1
+        output = capsys.readouterr()
+        [entry] = json.loads(output.out)
+        assert (entry["path"], entry["code"]) == ("docs/plan.md", "DL102")
+        assert output.err == "1 problem\n"
+
+    def test_when_asked_for_json_and_nothing_is_found_writes_an_empty_list(
+        self, checked_repo, capsys
+    ):
+        assert main(["check", "--output-format", "json"], today=TODAY) == 0
+        assert json.loads(capsys.readouterr().out) == []
+
+    def test_when_asked_for_github_writes_annotations(self, checked_repo, capsys):
+        write(checked_repo, "docs/plan.md", NO_OWNER)
+
+        assert main(["check", "--output-format", "github"], today=TODAY) == 1
+        assert capsys.readouterr().out.startswith(
+            "::error file=docs/plan.md,line=1,col=1,title=DL102::"
+        )
+
+    def test_when_asked_for_an_unknown_format_exits_2(self, checked_repo, capsys):
+        with pytest.raises(SystemExit) as exit:
+            main(["check", "--output-format", "yaml"], today=TODAY)
+
+        assert exit.value.code == 2
+        assert "invalid choice: 'yaml'" in capsys.readouterr().err
 
     def test_when_run_from_a_subfolder_shows_paths_from_there(
         self, checked_repo, monkeypatch, capsys

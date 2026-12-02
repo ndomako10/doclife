@@ -1,7 +1,6 @@
 """Command line entry point (ADR-002)."""
 
 import argparse
-import os
 import sys
 from collections.abc import Sequence
 from datetime import date
@@ -14,6 +13,7 @@ from doclife.frontmatter import parse_frontmatter
 from doclife.git import GitError, last_commit_dates, tracked_files
 from doclife.ids import index_files, needs_every_document
 from doclife.names import comparable
+from doclife.output import FORMATS, render, shown
 from doclife.review import review_due
 from doclife.settings import Settings, SettingsError, find_settings, load_settings
 from doclife.stamp import stamp_file
@@ -43,6 +43,12 @@ def main(argv: Sequence[str] | None = None, *, today: date | None = None) -> int
         "check", help="report problems in the given documents, or all tracked ones"
     )
     check.add_argument("paths", nargs="*", type=Path, metavar="PATH")
+    check.add_argument(
+        "--output-format",
+        choices=FORMATS,
+        default=FORMATS[0],
+        help="how to write the problems found (default: %(default)s)",
+    )
     stamp = commands.add_parser(
         "stamp", help="set date_modified to today in the given documents"
     )
@@ -63,7 +69,7 @@ def main(argv: Sequence[str] | None = None, *, today: date | None = None) -> int
         root = settings_path.parent
         today = today or date.today()
         if args.command == "check":
-            return _check(args.paths, settings, root, today)
+            return _check(args.paths, settings, root, today, args.output_format)
         if args.command == "stamp":
             return _stamp(args.paths, settings, root, today)
         return _review_due(settings, root, today, args.exit_zero)
@@ -72,7 +78,9 @@ def main(argv: Sequence[str] | None = None, *, today: date | None = None) -> int
         return EXIT_ERROR
 
 
-def _check(paths: list[Path], settings: Settings, root: Path, today: date) -> int:
+def _check(
+    paths: list[Path], settings: Settings, root: Path, today: date, output_format: str
+) -> int:
     report = None  # every document
     texts = {}
     if paths:
@@ -93,9 +101,7 @@ def _check(paths: list[Path], settings: Settings, root: Path, today: date) -> in
     diagnostics = check_documents(
         texts, settings, today, last_commit_dates(root), indexes, report=report
     )
-    for d in diagnostics:
-        shown = _shown(root, d.path.as_posix())
-        print(f"{shown}:{d.line}:{d.column}: {d.rule.code} {d.message}")
+    sys.stdout.write(render(diagnostics, output_format, root))
     if diagnostics:
         count = len(diagnostics)
         print(f"{count} problem{'' if count == 1 else 's'}", file=sys.stderr)
@@ -118,12 +124,12 @@ def _review_due(settings: Settings, root: Path, today: date, exit_zero: bool) ->
     ]
     due = review_due(documents, settings, today)
     for entry in due:
-        shown = _shown(root, entry.path)
+        path = shown(root, entry.path)
         if entry.last_reviewed is None:
-            print(f"{shown}: never reviewed")
+            print(f"{path}: never reviewed")
         else:
             days = (today - entry.last_reviewed).days
-            print(f"{shown}: last reviewed {entry.last_reviewed}, {days} days ago")
+            print(f"{path}: last reviewed {entry.last_reviewed}, {days} days ago")
     return EXIT_FOUND if due and not exit_zero else EXIT_OK
 
 
@@ -157,11 +163,6 @@ def _tracked_documents(
         for name in tracked
         if is_document(name, settings) and (root / name).is_file()  # not deleted
     }
-
-
-def _shown(root: Path, name: str) -> str:
-    """A path from the root, shown from the current folder as git shows it."""
-    return Path(os.path.relpath(root / name)).as_posix()
 
 
 def _read(root: Path, name: str) -> str:
