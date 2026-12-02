@@ -73,6 +73,15 @@ with `tomllib` from the standard library.
   it's written most specific first, and also covers files at the repo root.
   Places are opt-in, as the label is: with no `[[places]]`, no document
   is out of place, and each sets its own label.
+- **A place that allows one type supplies it.** A document there with no
+  `type`, or an empty one, takes the place's type, and every rule of that
+  type applies to it, as if it were written. A `type` the document writes
+  is kept and checked against the place (DL202). A place with several
+  types supplies nothing, so DL103 still applies there. It's the default,
+  not a per-place setting: the folder already says what its documents
+  are, and writing `type` in each one repeats it. It was settled before
+  0.1.0, because making it the default later would change results for
+  existing settings (ADR-002).
 - **Globs read as git's pathspec `glob` magic**
   ([gitglossary](https://git-scm.com/docs/gitglossary)): "wildcards in the
   pattern will not match a / in the pathname". Patterns are anchored at the
@@ -215,3 +224,4 @@ None.
   doclife; a repo's own label rule reads doclife's labels (#18, #23).
 - 2026-12-01: one H1 and list-valued fields left to markdownlint and a
   repo's own tooling.
+- 2026-12-01: a place that allows one type supplies it, by default (#27).
