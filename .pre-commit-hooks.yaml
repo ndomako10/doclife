@@ -1,0 +1,14 @@
+# Hooks other repos use from doclife by rev (ADR-003). In a repo's
+# .pre-commit-config.yaml, list doclife-stamp before doclife-check.
+- id: doclife-stamp
+  name: doclife stamp
+  description: Set date_modified to today in the staged Markdown documents.
+  entry: doclife stamp
+  language: python
+  types: [markdown]
+- id: doclife-check
+  name: doclife check
+  description: Check the frontmatter of the staged Markdown documents.
+  entry: doclife check
+  language: python
+  types: [markdown]
