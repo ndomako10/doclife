@@ -24,6 +24,8 @@ number of repos first.
 - Write problems as text, JSON, or GitHub annotations that show on the
   changed lines of a pull request:
   `doclife check --output-format github`.
+- Explain any rule, with how to fix it and switch it off:
+  `doclife rule DL304` or `doclife rule modified-before-commit`.
 
 Each repo's folders, types and periods go in a settings file. It has no
 runtime dependencies beyond Python 3.11 or newer.
