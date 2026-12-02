@@ -2,6 +2,8 @@
 
 from datetime import date
 
+import pytest
+
 from doclife.frontmatter import parse_frontmatter
 from doclife.review import Due, review_due
 from doclife.settings import Settings, TypeRules
@@ -62,3 +64,15 @@ class TestReviewDue:
         )
 
         assert [entry.path for entry in listed] == ["a.md", "b.md", "d.md", "c.md"]
+
+    def test_given_a_reviewed_type_and_no_review_period_raises(self):
+        settings = Settings(include=("**/*.md",), types=SETTINGS.types)
+        documents = [document("a.md", "type: policy")]
+
+        with pytest.raises(ValueError, match="review_after_days"):
+            review_due(documents, settings, TODAY)
+
+    def test_given_no_reviewed_type_and_no_review_period_lists_nothing(self):
+        settings = Settings(include=("**/*.md",), types={"plan": TypeRules()})
+
+        assert review_due([document("a.md", "type: plan")], settings, TODAY) == []

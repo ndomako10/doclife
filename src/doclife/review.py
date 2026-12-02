@@ -24,6 +24,10 @@ def review_due(
 
     A document with no frontmatter or no type is left to `check`.
     """
+    if not any(rules.review for rules in settings.types.values()):
+        return []
+    if settings.review_after_days is None:  # load_settings requires it
+        raise ValueError("a reviewed type needs review_after_days")
     period = timedelta(days=settings.review_after_days)
     due = []
     for path, fields in documents:
