@@ -169,7 +169,8 @@ def check_dates(
     committed: date | None,
 ) -> list[Diagnostic]:
     """The fixed dates, the dates the type declares, last_reviewed, and
-    date_modified against the file's last commit (None: uncommitted)."""
+    date_modified against the file's last commit (None: uncommitted, or a
+    shallow clone can't date it)."""
     if fields is None:
         return []
     diagnostics = []

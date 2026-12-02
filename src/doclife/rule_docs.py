@@ -366,7 +366,11 @@ Correct whichever date is wrong.
 ## What it checks
 
 That `date_modified` isn't older than the date of the file's last git
-commit. A file not yet committed isn't checked.
+commit. A file not yet committed isn't checked, nor, in a shallow clone,
+one whose last commit is older than the clone's history: git can't date
+it there, and `check` says on stderr how many it skipped. In CI, fetch
+the full history (`fetch-depth: 0` with `actions/checkout`) to check
+them.
 
 ## Why
 

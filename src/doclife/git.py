@@ -6,6 +6,9 @@ from datetime import date
 from pathlib import Path
 
 COMMIT_MARK = "@"  # starts each commit's date line, so it can't be a path
+# git log's decoration for a shallow clone's boundary commit, which it shows
+# as adding every file, so the dates it gives are wrong (#41).
+SHALLOW_BOUNDARY = "grafted"
 NOT_FOUND = 1  # git rev-parse --verify --quiet's exit code for a missing name
 
 
@@ -13,19 +16,21 @@ class GitError(Exception):
     """git isn't installed, or the folder isn't in a git repo (ADR-002)."""
 
 
-def last_commit_dates(root: Path) -> dict[str, date]:
+def last_commit_dates(root: Path) -> dict[str, date | None]:
     """Each file's last commit date, keyed by its path from root, as
     tracked_files names it. root may be below the repo's top folder.
 
     The author date, which survives a rebase. Paths are left unquoted so
-    names outside ASCII come back as they are.
+    names outside ASCII come back as they are. None for a file whose last
+    commit is a shallow clone's boundary: git can't know its date.
     """
     command = [
         "git",
         "-c",
         "core.quotePath=false",
         "log",
-        f"--format={COMMIT_MARK}%as",
+        f"--format={COMMIT_MARK}%as%x09%D",
+        "--decorate-refs-exclude=*",  # so a branch can't be named grafted
         "--name-only",
         "--relative",  # from root, not the repo's top folder
     ]
@@ -38,12 +43,14 @@ def last_commit_dates(root: Path) -> dict[str, date]:
         if _git(head, root, missing_ok=True):
             raise
         return {}
-    dates: dict[str, date] = {}
+    dates: dict[str, date | None] = {}
     current: date | None = None
     for line in log.splitlines():
         if line.startswith(COMMIT_MARK):
-            current = date.fromisoformat(line[1:])
-        elif line and current is not None:
+            day, _, decorations = line[1:].partition("\t")
+            boundary = SHALLOW_BOUNDARY in decorations.split(", ")
+            current = None if boundary else date.fromisoformat(day)
+        elif line:  # a path; the log starts with a commit line
             dates.setdefault(line, current)  # newest first, so the first wins
     return dates
 

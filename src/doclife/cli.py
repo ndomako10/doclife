@@ -201,11 +201,23 @@ def _check(
         tracked = tracked_files(root)
         texts = _documents(root, settings, tracked) | texts  # given: new
     indexes = _read_indexes(root, index_files(settings.types), tracked)
+    committed = last_commit_dates(root)
     diagnostics = check_documents(
-        texts, settings, today, last_commit_dates(root), indexes, report=report
+        texts, settings, today, committed, indexes, report=report
     )
     prefix = repo_prefix(root) if output_format == "github" else ""
     sys.stdout.write(render(diagnostics, output_format, root, prefix=prefix))
+    reported = texts if report is None else report
+    undated = sum(
+        1 for name in reported if name in committed and committed[name] is None
+    )
+    if undated:
+        print(
+            f"{undated} document{'' if undated == 1 else 's'} not checked for DL304:"
+            " no commit date in a shallow clone; fetch the full history"
+            " (fetch-depth: 0) to check",
+            file=sys.stderr,
+        )
     if diagnostics:
         count = len(diagnostics)
         print(f"{count} problem{'' if count == 1 else 's'}", file=sys.stderr)

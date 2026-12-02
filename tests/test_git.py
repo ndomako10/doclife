@@ -36,6 +36,17 @@ class TestLastCommitDates:
 
         assert dates == {"docs/a.md": date(2026, 3, 9), "docs/b.md": date(2026, 3, 2)}
 
+    def test_given_a_shallow_clones_boundary_commit_gives_its_files_no_date(self):
+        log = (
+            "@2026-03-09\tHEAD\n\ndocs/a.md\n"
+            "@2026-03-02\tgrafted\n\ndocs/a.md\ndocs/b.md\n"
+        )
+
+        with run_returning(log):
+            dates = last_commit_dates(ROOT)
+
+        assert dates == {"docs/a.md": date(2026, 3, 9), "docs/b.md": None}
+
     def test_given_an_empty_log_returns_nothing(self):
         with run_returning(""):
             assert last_commit_dates(ROOT) == {}
@@ -46,7 +57,8 @@ class TestLastCommitDates:
 
         command = run.call_args.args[0]
         assert command[:3] == ["git", "-c", "core.quotePath=false"]
-        assert "--format=@%as" in command
+        assert "--format=@%as%x09%D" in command
+        assert "--decorate-refs-exclude=*" in command  # no branch named grafted
         assert "--name-only" in command
         assert "--relative" in command
         assert run.call_args.kwargs["cwd"] == ROOT
@@ -156,6 +168,58 @@ class TestInANewRepo:
         subprocess.run(["git", "add", "a.md"], cwd=git_repo, check=True)
 
         assert last_commit_dates(git_repo) == {}
+
+
+class TestInAShallowClone:
+    """Real git: a shallow clone, as actions/checkout makes by default, shows
+    each boundary commit as adding every file (#41)."""
+
+    @pytest.fixture
+    def history(self, git_repo, monkeypatch):
+        """a.md in March, b.md in April, c.md in May."""
+        for month, name in ((3, "a.md"), (4, "b.md"), (5, "c.md")):
+            stamp = f"2026-{month:02}-01T12:00:00"
+            monkeypatch.setenv("GIT_AUTHOR_DATE", stamp)
+            monkeypatch.setenv("GIT_COMMITTER_DATE", stamp)
+            commit(git_repo, {name: f"{name}\n"})
+        return git_repo
+
+    def clone(self, source, into, depth: int):
+        git(into, "clone", "-q", f"--depth={depth}", source.as_uri(), "shallow")
+        return into / "shallow"
+
+    def test_files_changed_after_the_boundary_keep_their_dates(
+        self, history, tmp_path_factory
+    ):
+        shallow = self.clone(history, tmp_path_factory.mktemp("clone"), depth=2)
+
+        assert last_commit_dates(shallow)["c.md"] == date(2026, 5, 1)
+
+    def test_files_last_committed_at_the_boundary_have_no_date(
+        self, history, tmp_path_factory
+    ):
+        shallow = self.clone(history, tmp_path_factory.mktemp("clone"), depth=2)
+
+        dates = last_commit_dates(shallow)
+
+        assert dates["a.md"] is None  # really March, shown as April
+        assert dates["b.md"] is None  # really April, but git can't tell
+
+    def test_with_only_the_newest_commit_no_file_has_a_date(
+        self, history, tmp_path_factory
+    ):
+        shallow = self.clone(history, tmp_path_factory.mktemp("clone"), depth=1)
+
+        assert last_commit_dates(shallow) == {"a.md": None, "b.md": None, "c.md": None}
+
+    def test_a_full_clone_with_a_branch_named_grafted_dates_every_file(self, history):
+        git(history, "branch", "grafted")
+
+        assert last_commit_dates(history) == {
+            "a.md": date(2026, 3, 1),
+            "b.md": date(2026, 4, 1),
+            "c.md": date(2026, 5, 1),
+        }
 
 
 class TestWorkingTreeFiles:

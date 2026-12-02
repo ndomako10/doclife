@@ -33,7 +33,7 @@ def check_documents(
     texts: Mapping[str, str],
     settings: Settings,
     today: date,
-    committed: Mapping[str, date],
+    committed: Mapping[str, date | None],
     indexes: Mapping[str, str],
     *,
     report: Collection[str] | None = None,

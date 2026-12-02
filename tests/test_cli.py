@@ -355,6 +355,40 @@ class TestCheckCommand:
         assert main(["check"], today=TODAY) == 1
         assert "docs/plan.md:5:1: DL304 " in capsys.readouterr().out
 
+    def test_when_a_shallow_clone_cannot_date_a_document_skips_dl304_and_says_so(
+        self, checked_repo, monkeypatch, capsys
+    ):
+        monkeypatch.setattr(
+            "doclife.cli.last_commit_dates",
+            lambda root: {"docs/plan.md": None, "notes.txt": None},
+        )
+
+        main(["check"], today=TODAY)
+
+        output = capsys.readouterr()
+        assert "DL304" not in output.out
+        assert "1 document " in output.err  # notes.txt isn't a document
+        assert "fetch-depth: 0" in output.err
+
+    def test_when_every_document_has_a_commit_date_says_nothing_of_shallow_clones(
+        self, checked_repo, capsys
+    ):
+        main(["check"], today=TODAY)
+
+        assert "shallow" not in capsys.readouterr().err
+
+    def test_when_given_paths_in_a_shallow_clone_counts_only_those_documents(
+        self, checked_repo, monkeypatch, capsys
+    ):
+        monkeypatch.setattr(
+            "doclife.cli.last_commit_dates",
+            lambda root: {"docs/plan.md": None, "docs/ADRs/ADR-001-retry.md": None},
+        )
+
+        main(["check", "docs/plan.md"], today=TODAY)
+
+        assert "1 document " in capsys.readouterr().err
+
     def test_when_an_adr_is_missing_from_its_index_reads_the_index_to_say_so(
         self, checked_repo, capsys
     ):
