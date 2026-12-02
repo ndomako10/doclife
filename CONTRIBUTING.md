@@ -32,7 +32,8 @@ On Linux or macOS, the venv's programs are in `.venv/bin/`.
   [docs/ADRs](docs/ADRs/README.md). doclife checks them itself, by the
   rules in [doclife.toml](doclife.toml): the pre-commit hooks set
   `date_modified` on each ADR a commit changes, then check every ADR's
-  frontmatter, its file name, its status and its row in the index. Run
+  frontmatter, its file name, its status and its row in the index. CI
+  runs the same check on every push. Run
   `doclife next-id adr` for a new ADR's number.
 
 ## Toolchain
