@@ -29,7 +29,11 @@ On Linux or macOS, the venv's programs are in `.venv/bin/`.
   subject.
 - **Decisions in ADRs.** A choice between reasonable alternatives, or one
   that would be costly to reverse, gets a record in
-  [docs/ADRs](docs/ADRs/README.md).
+  [docs/ADRs](docs/ADRs/README.md). doclife checks them itself, by the
+  rules in [doclife.toml](doclife.toml): the pre-commit hooks set
+  `date_modified` on each ADR a commit changes, then check every ADR's
+  frontmatter, its file name, its status and its row in the index. Run
+  `doclife next-id adr` for a new ADR's number.
 
 ## Toolchain
 
