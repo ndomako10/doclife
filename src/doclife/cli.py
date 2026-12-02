@@ -8,9 +8,11 @@ from datetime import date
 from importlib.metadata import version
 from pathlib import Path
 
+from doclife.check import check_documents
 from doclife.files import is_document
 from doclife.frontmatter import parse_frontmatter
-from doclife.git import GitError, tracked_files
+from doclife.git import GitError, last_commit_dates, tracked_files
+from doclife.ids import index_files, needs_every_document
 from doclife.review import review_due
 from doclife.settings import Settings, SettingsError, find_settings, load_settings
 from doclife.stamp import stamp_file
@@ -18,6 +20,10 @@ from doclife.stamp import stamp_file
 EXIT_OK = 0
 EXIT_FOUND = 1  # problems found, or documents due for review
 EXIT_ERROR = 2  # doclife couldn't run; argparse uses 2 for usage errors too
+
+
+class _Failure(Exception):
+    """A reason doclife couldn't run, such as a path that doesn't exist."""
 
 
 def main(argv: Sequence[str] | None = None, *, today: date | None = None) -> int:
@@ -28,6 +34,10 @@ def main(argv: Sequence[str] | None = None, *, today: date | None = None) -> int
         "--version", action="version", version=f"%(prog)s {version('doclife')}"
     )
     commands = parser.add_subparsers(dest="command", required=True, metavar="COMMAND")
+    check = commands.add_parser(
+        "check", help="report problems in the given documents, or all tracked ones"
+    )
+    check.add_argument("paths", nargs="*", type=Path, metavar="PATH")
     stamp = commands.add_parser(
         "stamp", help="set date_modified to today in the given documents"
     )
@@ -45,46 +55,58 @@ def main(argv: Sequence[str] | None = None, *, today: date | None = None) -> int
     try:
         settings_path = find_settings(Path.cwd())
         settings = load_settings(settings_path)
-    except SettingsError as error:
-        return _fail(str(error))
-    root = settings_path.parent
-    today = today or date.today()
-    if args.command == "stamp":
-        return _stamp(args.paths, settings, root, today)
-    return _review_due(settings, root, today, args.exit_zero)
+        root = settings_path.parent
+        today = today or date.today()
+        if args.command == "check":
+            return _check(args.paths, settings, root, today)
+        if args.command == "stamp":
+            return _stamp(args.paths, settings, root, today)
+        return _review_due(settings, root, today, args.exit_zero)
+    except (SettingsError, GitError, _Failure) as error:
+        print(f"doclife: {error}", file=sys.stderr)
+        return EXIT_ERROR
+
+
+def _check(paths: list[Path], settings: Settings, root: Path, today: date) -> int:
+    report = None  # every document
+    texts = {}
+    if paths:
+        report = {name for _, name in _given_documents(paths, settings, root)}
+        texts = {name: _read(root, name) for name in report}
+    if not paths or needs_every_document(settings.types):
+        texts = _tracked_documents(root, settings) | texts  # given: not yet tracked
+    indexes = {
+        name: _read(root, name)
+        for name in index_files(settings.types)
+        if (root / name).is_file()
+    }
+    diagnostics = check_documents(
+        texts, settings, today, last_commit_dates(root), indexes, report=report
+    )
+    for d in diagnostics:
+        shown = _shown(root, d.path.as_posix())
+        print(f"{shown}:{d.line}:{d.column}: {d.rule.code} {d.message}")
+    if diagnostics:
+        count = len(diagnostics)
+        print(f"{count} problem{'' if count == 1 else 's'}", file=sys.stderr)
+    return EXIT_FOUND if diagnostics else EXIT_OK
 
 
 def _stamp(paths: list[Path], settings: Settings, root: Path, today: date) -> int:
-    root = root.resolve()
-    documents = []
-    for path in paths:
-        if not path.is_file():
-            return _fail(f"{path.as_posix()}: no such file")
-        try:
-            from_root = path.resolve().relative_to(root).as_posix()
-        except ValueError:
-            return _fail(f"{path.as_posix()}: outside the repo at {root}")
-        if is_document(from_root, settings):
-            documents.append(path)
-    for path in documents:
+    for path, _ in _given_documents(paths, settings, root):
         if stamp_file(path, today):
             print(f"stamped {path.as_posix()}", file=sys.stderr)
     return EXIT_OK
 
 
 def _review_due(settings: Settings, root: Path, today: date, exit_zero: bool) -> int:
-    try:
-        tracked = tracked_files(root)
-    except GitError as error:
-        return _fail(str(error))
-    documents = []
-    for path in tracked:
-        file = root / path
-        if is_document(path, settings) and file.is_file():  # not deleted since
-            documents.append((path, parse_frontmatter(file.read_text("utf-8"))))
+    documents = [
+        (name, parse_frontmatter(text))
+        for name, text in _tracked_documents(root, settings).items()
+    ]
     due = review_due(documents, settings, today)
     for entry in due:
-        shown = Path(os.path.relpath(root / entry.path)).as_posix()
+        shown = _shown(root, entry.path)
         if entry.last_reviewed is None:
             print(f"{shown}: never reviewed")
         else:
@@ -93,6 +115,40 @@ def _review_due(settings: Settings, root: Path, today: date, exit_zero: bool) ->
     return EXIT_FOUND if due and not exit_zero else EXIT_OK
 
 
-def _fail(message: str) -> int:
-    print(f"doclife: {message}", file=sys.stderr)
-    return EXIT_ERROR
+def _given_documents(
+    paths: list[Path], settings: Settings, root: Path
+) -> list[tuple[Path, str]]:
+    """The documents among the paths given, each with its path from the root.
+
+    Every path must exist and be in the repo, or doclife can't run.
+    """
+    root = root.resolve()
+    documents = []
+    for path in paths:
+        if not path.is_file():
+            raise _Failure(f"{path.as_posix()}: no such file")
+        try:
+            name = path.resolve().relative_to(root).as_posix()
+        except ValueError:
+            raise _Failure(f"{path.as_posix()}: outside the repo at {root}") from None
+        if is_document(name, settings):
+            documents.append((path, name))
+    return documents
+
+
+def _tracked_documents(root: Path, settings: Settings) -> dict[str, str]:
+    """Each tracked document's text, by its path from the root."""
+    return {
+        name: _read(root, name)
+        for name in tracked_files(root)
+        if is_document(name, settings) and (root / name).is_file()  # not deleted
+    }
+
+
+def _shown(root: Path, name: str) -> str:
+    """A path from the root, shown from the current folder as git shows it."""
+    return Path(os.path.relpath(root / name)).as_posix()
+
+
+def _read(root: Path, name: str) -> str:
+    return (root / name).read_text("utf-8")

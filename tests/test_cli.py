@@ -189,3 +189,159 @@ class TestReviewDueCommand:
         monkeypatch.setattr("doclife.cli.tracked_files", not_a_repo)
 
         assert main(["review-due", "--exit-zero"], today=TODAY) == 2
+
+
+CHECKED = """include = ["**/*.md"]
+exclude = ["**/README.md"]
+
+[[places]]
+path = "docs/**"
+types = ["plan", "adr"]
+
+[types.plan]
+required = ["owner"]
+
+[types.adr]
+id = "ADR-NNN"
+index = "docs/ADRs/README.md"
+"""
+DATES = "date_created: 2026-01-05\ndate_modified: 2026-06-01\n"
+PLAN = f"---\ntype: plan\nowner: sam\n{DATES}---\n# Plan\n"
+NO_OWNER = f"---\ntype: plan\n{DATES}---\n# Plan\n"
+
+
+def adr(number: str) -> str:
+    return f"---\ntype: adr\n{DATES}---\n# ADR-{number}: Retry\n"
+
+
+@pytest.fixture
+def checked_repo(repo, monkeypatch):
+    """A repo with a plan and an indexed ADR, all committed on 2026-06-01."""
+    (repo / "doclife.toml").write_text(CHECKED, encoding="utf-8")
+    write(repo, "docs/plan.md", PLAN)
+    write(repo, "docs/ADRs/ADR-001-retry.md", adr("001"))
+    write(repo, "docs/ADRs/README.md", "- ADR-001-retry.md\n- ADR-001-cache.md\n")
+    write(repo, "notes.txt", "not a document\n")
+
+    def tracked(root):
+        return sorted(
+            path.relative_to(root).as_posix()
+            for path in root.rglob("*")
+            if path.is_file() and path.name != "doclife.toml"
+        )
+
+    monkeypatch.setattr("doclife.cli.tracked_files", tracked)
+    monkeypatch.setattr(
+        "doclife.cli.last_commit_dates",
+        lambda root: {path: date(2026, 6, 1) for path in tracked(root)},
+    )
+    return repo
+
+
+class TestCheckCommand:
+    def test_when_every_document_follows_the_settings_exits_0_quietly(
+        self, checked_repo, capsys
+    ):
+        assert main(["check"], today=TODAY) == 0
+        assert capsys.readouterr().out == ""
+
+    def test_when_a_document_has_a_problem_prints_it_and_exits_1(
+        self, checked_repo, capsys
+    ):
+        write(checked_repo, "docs/plan.md", NO_OWNER)
+
+        assert main(["check"], today=TODAY) == 1
+        assert capsys.readouterr().out == (
+            "docs/plan.md:1:1: DL102 'owner' missing (required for type plan)\n"
+        )
+
+    def test_when_problems_are_found_counts_them_on_stderr(self, checked_repo, capsys):
+        write(checked_repo, "docs/plan.md", NO_OWNER)
+        write(checked_repo, "docs/other.md", NO_OWNER)
+
+        main(["check"], today=TODAY)
+
+        assert "2 problems" in capsys.readouterr().err
+
+    def test_when_run_from_a_subfolder_shows_paths_from_there(
+        self, checked_repo, monkeypatch, capsys
+    ):
+        write(checked_repo, "docs/plan.md", NO_OWNER)
+        monkeypatch.chdir(checked_repo / "docs")
+
+        main(["check"], today=TODAY)
+
+        assert capsys.readouterr().out.startswith("plan.md:1:1: DL102 ")
+
+    def test_when_a_document_was_committed_after_its_modified_date_says_so(
+        self, checked_repo, monkeypatch, capsys
+    ):
+        monkeypatch.setattr(
+            "doclife.cli.last_commit_dates",
+            lambda root: {"docs/plan.md": date(2026, 6, 10)},
+        )
+
+        assert main(["check"], today=TODAY) == 1
+        assert "docs/plan.md:5:1: DL304 " in capsys.readouterr().out
+
+    def test_when_an_adr_is_missing_from_its_index_reads_the_index_to_say_so(
+        self, checked_repo, capsys
+    ):
+        write(checked_repo, "docs/ADRs/ADR-002-cache.md", adr("002"))
+
+        assert main(["check"], today=TODAY) == 1
+        assert capsys.readouterr().out == (
+            "docs/ADRs/ADR-002-cache.md:1:1: DL506 not listed in docs/ADRs/README.md\n"
+        )
+
+    def test_when_given_paths_reports_only_on_those(self, checked_repo, capsys):
+        write(checked_repo, "docs/other.md", NO_OWNER)
+
+        assert main(["check", "docs/plan.md"], today=TODAY) == 0
+        assert capsys.readouterr().out == ""
+
+    def test_when_given_paths_checks_ids_against_every_tracked_document(
+        self, checked_repo, capsys
+    ):
+        write(checked_repo, "docs/ADRs/ADR-001-cache.md", adr("001"))
+
+        assert main(["check", "docs/ADRs/ADR-001-cache.md"], today=TODAY) == 1
+        assert capsys.readouterr().out.startswith(
+            "docs/ADRs/ADR-001-cache.md:1:1: DL502 ADR-001 is also the id of"
+        )
+
+    def test_when_given_a_file_that_is_not_a_document_leaves_it(
+        self, checked_repo, capsys
+    ):
+        write(checked_repo, "docs/plan.md", NO_OWNER)
+
+        assert main(["check", "notes.txt", "docs/ADRs/README.md"], today=TODAY) == 0
+        assert capsys.readouterr().out == ""
+
+    def test_when_given_a_path_that_does_not_exist_exits_2(self, checked_repo, capsys):
+        assert main(["check", "docs/gone.md"], today=TODAY) == 2
+        assert "docs/gone.md" in capsys.readouterr().err
+
+    def test_when_not_in_a_git_repo_exits_2_and_says_so(
+        self, checked_repo, monkeypatch, capsys
+    ):
+        def not_a_repo(root):
+            raise GitError("fatal: not a git repository")
+
+        monkeypatch.setattr("doclife.cli.tracked_files", not_a_repo)
+
+        assert main(["check"], today=TODAY) == 2
+        assert "not a git repository" in capsys.readouterr().err
+
+    def test_when_given_paths_and_no_type_has_an_id_reads_only_those(
+        self, checked_repo, monkeypatch, capsys
+    ):
+        settings = CHECKED.split("[types.adr]")[0]
+        (checked_repo / "doclife.toml").write_text(settings, encoding="utf-8")
+
+        def not_needed(root):
+            raise AssertionError("listed every tracked file")
+
+        monkeypatch.setattr("doclife.cli.tracked_files", not_needed)
+
+        assert main(["check", "docs/plan.md"], today=TODAY) == 0
