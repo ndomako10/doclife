@@ -57,6 +57,20 @@ CI's actions are pinned by commit SHA.
     `requirements-dev.in`, and runs `python -m build --no-isolation`, so
     setuptools comes from the lock rather than unhashed from PyPI. It
     uploads the sdist and wheel as an artifact.
+
+    Before building, it rewrites the README's relative links as links to
+    the same files at the tag on GitHub
+    ([#38](https://github.com/ndomako10/doclife/issues/38)). The README
+    is also the project page on PyPI, which has no repo to resolve a
+    relative link against, while on GitHub a relative link follows the
+    branch or tag being viewed. So the file in the repo keeps its
+    relative links, and each PyPI page links to the files of its own
+    release. The rewrite is never committed. Fenced code and code spans
+    are left alone. After building, the job reads the description out of
+    the sdist and the wheel and fails if any link in it isn't absolute,
+    whatever form it was written in. CI runs the same rewrite and check on
+    every push, with the commit's SHA in place of a tag, so a link the
+    rewrite can't handle fails there before a release is tagged.
   - **attest:** `actions/attest-build-provenance` signs SLSA build
     provenance for both files (`id-token: write`, `attestations: write`),
     which `gh attestation verify` checks.
@@ -94,6 +108,17 @@ None.
 - **The version from the tag** (setuptools-scm). No version commit, but
   another build dependency, and the version of a source checkout depends
   on its git history.
+- **Absolute links in the README, to `blob/main`.** Nothing to rewrite,
+  and what is committed is what ships. But every link on GitHub then
+  points at `main`, even when a tag is being viewed, and a release's PyPI
+  page links to whatever `main` says later.
+- **Absolute links in the README, to the release's tag.** Each PyPI page
+  links to what shipped, but each release rewrites the links in a
+  commit, and on `main` they point at a tag that doesn't exist yet, then
+  at an old one.
+- **A build plugin that rewrites the links,** such as
+  hatch-fancy-pypi-readme. It means another build backend and a build
+  dependency from PyPI, which the hash-locked build avoids.
 - **GitHub's attestation only, or PyPI's only.** PyPI shows its PEP 740
   attestations on the project page; GitHub's are checked with
   `gh attestation verify` against the release's files. Both come from the
@@ -116,3 +141,7 @@ None.
 - 2026-12-02: from the 0.1.0 release, the tag keeps its headings with
   `--cleanup=whitespace`, and the release job reads the tag's message
   from the API.
+- 2026-12-02: reopened to Provisional for #38: the build rewrites the
+  README's relative links to the tag on GitHub, and checks the built
+  description has none left.
+- 2026-12-02: accepted again, with #38 built.
