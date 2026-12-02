@@ -11,6 +11,8 @@ from datetime import date
 DELIMITER = "---"
 H1 = "# "
 ISO_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
+IGNORE_COMMENT = re.compile(r"#\s*doclife:\s*ignore\s+(.+)")  # ADR-002
+SELECTOR_SEPARATOR = re.compile(r"[,\s]+")
 
 
 @dataclass(frozen=True)
@@ -29,16 +31,36 @@ class Document:
 
 def parse_frontmatter(text: str) -> dict[str, Field] | None:
     """The document's fields, or None when it has no closed leading block."""
-    lines = text.splitlines()
-    if not lines or lines[0].strip() != DELIMITER:
+    block = _block(text)
+    if block is None:
         return None
     fields: dict[str, Field] = {}
-    for number, line in enumerate(lines[1:], start=2):
-        if line.strip() == DELIMITER:
-            return fields
+    for number, line in block:
         key, colon, value = line.partition(":")
         if colon and key and not key.startswith((" ", "\t", "#")):
             fields[key.strip()] = Field(value.strip().strip("\"'"), number)
+    return fields
+
+
+def ignore_comments(text: str) -> list[tuple[int, tuple[str, ...]]]:
+    """Each `# doclife: ignore RULE...` line in the frontmatter: its line
+    number and the rules it names, as written."""
+    found = []
+    for number, line in _block(text) or []:
+        match = IGNORE_COMMENT.fullmatch(line.strip())
+        if match:
+            found.append((number, tuple(SELECTOR_SEPARATOR.split(match[1].strip()))))
+    return found
+
+
+def _block(text: str) -> list[tuple[int, str]] | None:
+    """The numbered lines inside a closed leading --- block, or None."""
+    lines = text.splitlines()
+    if not lines or lines[0].strip() != DELIMITER:
+        return None
+    for end, line in enumerate(lines[1:], start=1):
+        if line.strip() == DELIMITER:
+            return list(enumerate(lines[1:end], start=2))
     return None
 
 

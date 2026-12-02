@@ -1,6 +1,6 @@
 """Reading a document's frontmatter."""
 
-from doclife.frontmatter import Field, first_h1, parse_frontmatter
+from doclife.frontmatter import Field, first_h1, ignore_comments, parse_frontmatter
 
 
 class TestParseFrontmatter:
@@ -49,3 +49,28 @@ class TestFirstH1:
 
     def test_given_no_h1_gives_none(self):
         assert first_h1("---\ntype: adr\n---\n## Only a section\n") is None
+
+
+class TestIgnoreComments:
+    def test_given_an_ignore_comment_returns_its_line_and_rules(self):
+        text = "---\ntype: policy\n# doclife: ignore DL401\n---\n"
+
+        assert ignore_comments(text) == [(3, ("DL401",))]
+
+    def test_given_several_rules_splits_on_commas_and_spaces(self):
+        text = "---\n# doclife: ignore DL401, DL3 missing-field\n---\n"
+
+        assert ignore_comments(text) == [(2, ("DL401", "DL3", "missing-field"))]
+
+    def test_given_other_comments_skips_them(self):
+        text = "---\n# reviewed by legal\n# doclife ignore DL401\n---\n"
+
+        assert ignore_comments(text) == []
+
+    def test_given_an_ignore_comment_after_the_frontmatter_skips_it(self):
+        text = "---\ntype: policy\n---\n# doclife: ignore DL401\n"
+
+        assert ignore_comments(text) == []
+
+    def test_given_no_frontmatter_returns_nothing(self):
+        assert ignore_comments("# doclife: ignore DL401\n") == []
