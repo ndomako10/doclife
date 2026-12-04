@@ -4,14 +4,14 @@ project: doclife
 tags: [settings, configuration, toml]
 date: 2026-11-27
 date_created: 2026-11-27
-date_modified: 2026-12-01
+date_modified: 2026-12-03
 status: Accepted
 ---
 
 # ADR-001: Each Repo's Rules in a `doclife.toml`
 
 ## Status
-Accepted (2026-12-01)
+Accepted (2026-12-03)
 
 ## Context
 
@@ -105,6 +105,33 @@ with `tomllib` from the standard library.
   file's id. `statuses` lists what a `status` may start with, and an id
   named in a status must exist. `index` names a file that lists every
   document of the type, and needs an `id`.
+- **`modified-on` says what moves `date_modified`,** for the whole repo
+  ([#28](https://github.com/ndomako10/doclife/issues/28)). `"any"`, the
+  default, is how doclife has always worked: any change to the file.
+  With `"body"`, only a change to what the document says counts, and
+  editing only its frontmatter, such as recording a review in
+  `last_reviewed`, leaves the date alone. Otherwise one edit to every
+  document's header would reset every modification date at once. The
+  body is everything after the frontmatter, or the whole file when it
+  has none; line endings don't count. It's one setting for the repo, not
+  one per type, so `date_modified` means one thing in a repo.
+  - **`stamp`** compares each file's body with its body at `HEAD`, and
+    leaves the file alone when they match. A new file always counts as
+    changed. `HEAD`, not the staged copy: in the pre-commit hook the
+    working copy is what's staged, and a body edit already staged must
+    still count.
+  - **DL304** looks further back only for a document whose
+    `date_modified` is older than its last commit, the one it would flag
+    under `"any"`. It then takes the date of the newest commit that
+    changed the body, comparing each commit's version with its parent's,
+    and the file's first commit counts. A merge is left out, so a change
+    merged from a branch is dated by the commit that made it, not by the
+    merge. git reads those versions in one process, so most documents
+    cost nothing more. In a shallow clone, a body last changed at the
+    clone's boundary can't be dated, and is skipped as under `"any"`.
+  - **A rename that keeps the body is no change.** Both read the history
+    across renames with git's rename detection, so moving documents into
+    new folders doesn't reset their dates.
 
 The format as built; keys are added as the checks are ported:
 
@@ -112,6 +139,7 @@ The format as built; keys are added as the checks are ported:
 include = ["**/*.md"]
 exclude = ["**/README.md", "templates/**", "website/**"]
 review-after-days = 365
+modified-on = "body"              # or "any", the default
 ignore = ["DL304"]                # rules switched off everywhere
 
 [label]
@@ -188,6 +216,15 @@ None.
   tooling that reads the field. doclife's frontmatter reader takes each
   value as a string on purpose (it isn't YAML), so checking the form of a
   value it never uses would start a YAML parser by the back door.
+- **`modified-on` per type,** so ADRs could track any change while notes
+  track the body. Turned down: one field would mean two things in the
+  same repo.
+- **Finding each document's last body change in one walk of `git log
+  -p`.** Simpler to explain, but it reads every version of every document
+  on every check, and telling frontmatter from body in a patch depends on
+  where the frontmatter ended in each version.
+- **A rename as a new file** under `"body"`. Simpler, but moving
+  documents into folders would reset every date it moved.
 
 ## Consequences
 
@@ -225,3 +262,10 @@ None.
 - 2026-12-01: one H1 and list-valued fields left to markdownlint and a
   repo's own tooling.
 - 2026-12-01: a place that allows one type supplies it, by default (#27).
+- 2026-12-02: reopened to Provisional for #28: `modified-on = "body"`
+  lets frontmatter-only edits leave `date_modified` alone, in `stamp` and
+  DL304, across renames.
+- 2026-12-02: the merge question settled by the tests: DL304 compares
+  each commit with its parent, not with the newest version dated by
+  `date_modified`, so merges are left out and a branch's change keeps
+  its own date.
