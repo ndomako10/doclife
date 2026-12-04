@@ -25,7 +25,7 @@ from doclife.rules import (
     Diagnostic,
     Rule,
 )
-from doclife.settings import Place, Settings, TypeRules
+from doclife.settings import ANY_CHANGE, BODY_CHANGE, Place, Settings, TypeRules
 
 FIXED_DATES = ("date_created", "date_modified")  # every document has both
 REVIEW_NEVER = "never"  # last_reviewed for a document not yet reviewed
@@ -167,10 +167,12 @@ def check_dates(
     types: Mapping[str, TypeRules],
     today: date,
     committed: date | None,
+    modified_on: str = ANY_CHANGE,
 ) -> list[Diagnostic]:
     """The fixed dates, the dates the type declares, last_reviewed, and
-    date_modified against the file's last commit (None: uncommitted, or a
-    shallow clone can't date it)."""
+    date_modified against the file's last commit, or the last that changed
+    its body with modified-on = "body" (None: uncommitted, or a shallow
+    clone can't date it)."""
     if fields is None:
         return []
     diagnostics = []
@@ -199,9 +201,12 @@ def check_dates(
             fields["date_created"].line,
         )
     if modified and committed and modified < committed:
+        commit = (
+            "commit that changed its body" if modified_on == BODY_CHANGE else "commit"
+        )
         add(
             MODIFIED_BEFORE_COMMIT,
-            f"date_modified {modified} is older than the last commit ({committed});"
+            f"date_modified {modified} is older than the last {commit} ({committed});"
             " run doclife stamp",
             fields["date_modified"].line,
         )

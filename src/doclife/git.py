@@ -10,6 +10,11 @@ COMMIT_MARK = "@"  # starts each commit's date line, so it can't be a path
 # as adding every file, so the dates it gives are wrong (#41).
 SHALLOW_BOUNDARY = "grafted"
 NOT_FOUND = 1  # git rev-parse --verify --quiet's exit code for a missing name
+MISSING = b" missing"  # ends git cat-file --batch's line for a name it can't find
+
+# A commit's date, and a file's text before it (None where it added the file)
+# and after it.
+Change = tuple[date | None, str | None, str]
 
 
 class GitError(Exception):
@@ -99,21 +104,117 @@ def files_on_branches(root: Path) -> dict[str, dict[str, str]]:
     return branches
 
 
-def read_blobs(root: Path, oids: Iterable[str]) -> dict[str, str]:
-    """Each blob's text by its oid, read with one git process."""
-    oids = list(dict.fromkeys(oids))
-    if not oids:
+def read_blobs(root: Path, names: Iterable[str]) -> dict[str, str]:
+    """Each blob's text by the name given, an oid or a "commit:path", read
+    with one git process. A name git can't find is left out."""
+    names = list(dict.fromkeys(names))
+    if not names:
         return {}
-    names = "".join(f"{oid}\n" for oid in oids)
-    output = _run(["git", "cat-file", "--batch"], root, stdin=names.encode())
+    asked = "".join(f"{name}\n" for name in names)
+    output = _run(["git", "cat-file", "--batch"], root, stdin=asked.encode())
     texts, at = {}, 0
-    for oid in oids:
-        # Each object is "<oid> blob <size>\n<bytes>\n".
+    for name in names:
+        # Each object is "<oid> blob <size>\n<bytes>\n"; a name git can't
+        # find is "<name> missing\n".
         end = output.index(b"\n", at)
-        size = int(output[at:end].rsplit(b" ", 1)[1])
-        texts[oid] = output[end + 1 : end + 1 + size].decode("utf-8-sig", "replace")
+        header = output[at:end]
+        if header.endswith(MISSING):
+            at = end + 1
+            continue
+        size = int(header.rsplit(b" ", 1)[1])
+        texts[name] = output[end + 1 : end + 1 + size].decode("utf-8-sig", "replace")
         at = end + 1 + size + 1
     return texts
+
+
+def file_history(root: Path, paths: Iterable[str]) -> dict[str, list[Change]]:
+    """Each commit that changed a file, newest first, by its path from root,
+    followed back across renames (#28). Each compares the file with its
+    commit's parent, so a change merged from a branch is dated by the
+    commit that made it; a merge, which git shows changing nothing, is
+    left out. The oldest commit is where the file was added. A shallow
+    clone's boundary commit has no date and no text before, as git can't
+    know either (#41); a file with no commits has no changes."""
+    found = {}
+    names = []
+    for path in paths:  # --follow takes one path, so one git log each
+        log = _git(
+            [
+                "git",
+                "-c",
+                "core.quotePath=false",
+                "log",
+                "--follow",
+                "--diff-filter=d",  # not where it was deleted, before a re-add
+                f"--format={COMMIT_MARK}%H%x09%as%x09%D",
+                "--decorate-refs-exclude=*",
+                "--name-status",  # its names then, from the repo's top folder
+                "--",
+                path,
+            ],
+            root,
+        )
+        commits, current = [], None
+        for line in log.splitlines():
+            if line.startswith(COMMIT_MARK):
+                sha, day, decorations = line[1:].split("\t")
+                boundary = SHALLOW_BOUNDARY in decorations.split(", ")
+                current = (sha, None if boundary else date.fromisoformat(day))
+            elif line and current:
+                # "A<TAB>path" where it was added, "R<score><TAB>old<TAB>new"
+                # for a rename, and "<status><TAB>path" for any other change.
+                status, *named = line.split("\t")
+                sha, day = current
+                before = None if status == "A" else f"{sha}^:{named[0]}"
+                commits.append((day, before, f"{sha}:{named[-1]}"))
+                current = None
+        found[path] = commits
+        names += [name for _, *pair in commits for name in pair if name]
+    texts = read_blobs(root, names)
+    return {
+        path: [
+            (day, texts.get(before) if before else None, texts[after])
+            for day, before, after in commits
+        ]
+        for path, commits in found.items()
+    }
+
+
+def committed_texts(root: Path, paths: Iterable[str]) -> dict[str, str | None]:
+    """Each file's text at HEAD, by its path from root, under its name
+    there when a rename is pending (#28). None for a file HEAD doesn't
+    have, or before the first commit."""
+    paths = list(paths)
+    head = ["git", "rev-parse", "--verify", "--quiet", "HEAD"]
+    if not _git(head, root, missing_ok=True):
+        return dict.fromkeys(paths)
+    changes = _git(
+        [
+            "git",
+            "-c",
+            "core.quotePath=false",
+            "diff",
+            "-M",
+            "--name-status",
+            "-z",
+            "HEAD",  # the working tree and the index against HEAD
+        ],
+        root,
+    ).split("\0")
+    renamed, at = {}, 0
+    while at < len(changes) - 1:  # entries are "status\0path\0", or a rename's
+        status = changes[at]  # "R<score>\0old\0new\0"
+        if status.startswith(("R", "C")):
+            renamed[changes[at + 2]] = changes[at + 1]
+            at += 3
+        else:
+            at += 2
+    prefix = repo_prefix(root)
+    names = {
+        path: "HEAD:" + renamed.get(prefix + path, prefix + path) for path in paths
+    }
+    texts = read_blobs(root, names.values())
+    return {path: texts.get(name) for path, name in names.items()}
 
 
 def repo_prefix(root: Path) -> str:

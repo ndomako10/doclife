@@ -887,3 +887,139 @@ class TestListCommand:
         monkeypatch.chdir(tmp_path)
 
         assert main(["list"], today=TODAY) == 2
+
+
+BODY_ONLY = 'include = ["**/*.md"]\nmodified-on = "body"\n'
+
+
+def plan(reviewed: str = "never", says: str = "Ship it.") -> str:
+    """A plan modified on 2026-03-01."""
+    return (
+        "---\ntype: plan\ndate_created: 2026-03-01\ndate_modified: 2026-03-01\n"
+        f"last_reviewed: {reviewed}\n---\n# Plan\n\n{says}\n"
+    )
+
+
+def committed_on(monkeypatch, root, day: str, *documents: tuple[str, str]) -> None:
+    monkeypatch.setenv("GIT_AUTHOR_DATE", f"{day}T12:00:00")
+    monkeypatch.setenv("GIT_COMMITTER_DATE", f"{day}T12:00:00")
+    committed(root, *documents)
+
+
+@pytest.fixture
+def body_only_repo(git_repo, monkeypatch):
+    """A repo whose date_modified moves only with the body, holding a plan
+    added on 2026-03-01."""
+    write(git_repo, "doclife.toml", BODY_ONLY)
+    committed_on(monkeypatch, git_repo, "2026-03-01", ("plan.md", plan()))
+    return git_repo
+
+
+class TestStampWhenOnlyTheBodyCounts:
+    """With modified-on = "body", stamp leaves a frontmatter-only edit
+    alone (#28)."""
+
+    def test_given_only_the_frontmatter_changed_leaves_the_file_alone(
+        self, body_only_repo
+    ):
+        write(body_only_repo, "plan.md", plan(reviewed="2026-06-15"))
+
+        assert main(["stamp", "plan.md"], today=TODAY) == 0
+
+        assert "date_modified: 2026-03-01" in (body_only_repo / "plan.md").read_text()
+
+    def test_given_the_body_changed_stamps_it(self, body_only_repo):
+        write(body_only_repo, "plan.md", plan(says="Ship it on Friday."))
+
+        assert main(["stamp", "plan.md"], today=TODAY) == 0
+
+        assert "date_modified: 2026-06-15" in (body_only_repo / "plan.md").read_text()
+
+    def test_given_a_new_file_stamps_it(self, body_only_repo):
+        write(body_only_repo, "new.md", plan())
+
+        assert main(["stamp", "new.md"], today=TODAY) == 0
+
+        assert "date_modified: 2026-06-15" in (body_only_repo / "new.md").read_text()
+
+    def test_given_a_staged_rename_with_the_same_body_leaves_it_alone(
+        self, body_only_repo
+    ):
+        git(body_only_repo, "mv", "plan.md", "plans.md")
+
+        assert main(["stamp", "plans.md"], today=TODAY) == 0
+
+        assert "date_modified: 2026-03-01" in (body_only_repo / "plans.md").read_text()
+
+
+class TestDl304WhenOnlyTheBodyCounts:
+    """With modified-on = "body", DL304 compares date_modified with the last
+    commit that changed the body (#28)."""
+
+    def test_given_a_frontmatter_only_commit_since_passes(
+        self, body_only_repo, monkeypatch, capsys
+    ):
+        committed_on(
+            monkeypatch, body_only_repo, "2026-05-01", ("plan.md", plan("2026-05-01"))
+        )
+
+        assert main(["check"], today=TODAY) == 0
+
+        assert "DL304" not in capsys.readouterr().out
+
+    def test_given_a_body_commit_since_names_its_date(
+        self, body_only_repo, monkeypatch, capsys
+    ):
+        committed_on(
+            monkeypatch, body_only_repo, "2026-05-01", ("plan.md", plan(says="Hold."))
+        )
+
+        assert main(["check"], today=TODAY) == 1
+
+        assert (
+            "plan.md:4:1: DL304 date_modified 2026-03-01 is older than the last"
+            " commit that changed its body (2026-05-01)"
+        ) in capsys.readouterr().out
+
+    def test_given_a_body_change_merged_from_a_branch_names_that_commits_date(
+        self, body_only_repo, monkeypatch, capsys
+    ):
+        git(body_only_repo, "checkout", "-q", "-b", "side")
+        committed_on(
+            monkeypatch, body_only_repo, "2026-04-01", ("plan.md", plan(says="Hold."))
+        )
+        git(body_only_repo, "checkout", "-q", "-")
+        committed_on(
+            monkeypatch, body_only_repo, "2026-05-01", ("plan.md", plan("2026-05-01"))
+        )
+        git(body_only_repo, "merge", "-q", "--no-edit", "side")
+
+        assert main(["check"], today=TODAY) == 1
+        assert "last commit that changed its body (2026-04-01)" in (
+            capsys.readouterr().out
+        )
+
+    def test_given_a_rename_since_that_kept_the_body_passes(
+        self, body_only_repo, monkeypatch, capsys
+    ):
+        git(body_only_repo, "mv", "plan.md", "plans.md")
+        committed_on(monkeypatch, body_only_repo, "2026-05-01")
+
+        assert main(["check"], today=TODAY) == 0
+
+        assert "DL304" not in capsys.readouterr().out
+
+    def test_given_any_change_counts_a_frontmatter_only_commit_still_fails(
+        self, body_only_repo, monkeypatch, capsys
+    ):
+        write(body_only_repo, "doclife.toml", 'include = ["**/*.md"]\n')
+        committed_on(
+            monkeypatch, body_only_repo, "2026-05-01", ("plan.md", plan("2026-05-01"))
+        )
+
+        assert main(["check"], today=TODAY) == 1
+
+        assert (
+            "DL304 date_modified 2026-03-01 is older than the last commit (2026-05-01)"
+            in (capsys.readouterr().out)
+        )

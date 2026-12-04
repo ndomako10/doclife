@@ -353,3 +353,21 @@ class TestIgnores:
             SettingsError, match=re.escape("'per-file-ignores.\"a**/b.md\"'")
         ):
             load_settings(write_settings(tmp_path, text))
+
+
+class TestModifiedOn:
+    """What moves date_modified, for the whole repo (#28)."""
+
+    def test_given_no_modified_on_any_change_counts(self, tmp_path):
+        assert load_settings(write_settings(tmp_path, "")).modified_on == "any"
+
+    def test_given_modified_on_body_reads_it(self, tmp_path):
+        settings = load_settings(write_settings(tmp_path, 'modified-on = "body"\n'))
+
+        assert settings.modified_on == "body"
+
+    def test_given_any_other_value_names_the_key_and_the_choices(self, tmp_path):
+        path = write_settings(tmp_path, 'modified-on = "frontmatter"\n')
+
+        with pytest.raises(SettingsError, match=r"'modified-on'.*'any' or 'body'"):
+            load_settings(path)

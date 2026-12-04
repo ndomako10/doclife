@@ -9,6 +9,8 @@ import pytest
 
 from doclife.git import (
     GitError,
+    committed_texts,
+    file_history,
     files_on_branches,
     last_commit_dates,
     read_blobs,
@@ -297,8 +299,129 @@ class TestOtherBranches:
             "b.md": "b\n",
         }
 
+    def test_given_a_name_git_cannot_find_leaves_it_out(self, git_repo):
+        commit(git_repo, {"a.md": "a\n"})
+
+        assert read_blobs(git_repo, ["HEAD:gone.md", "HEAD:a.md"]) == {
+            "HEAD:a.md": "a\n"
+        }
+
     def test_given_nothing_to_read_does_not_run_git(self):
         with run_returning("") as run:
             assert read_blobs(ROOT, []) == {}
 
         run.assert_not_called()
+
+
+def commit_on(monkeypatch, root, day: str, files: dict[str, str]) -> None:
+    """Commit the files with the given author and committer date."""
+    monkeypatch.setenv("GIT_AUTHOR_DATE", f"{day}T12:00:00")
+    monkeypatch.setenv("GIT_COMMITTER_DATE", f"{day}T12:00:00")
+    commit(root, files)
+
+
+class TestFileHistory:
+    """Real git: each commit that changed a document, with its text before
+    and after, for when its body last changed (#28)."""
+
+    def test_given_a_file_in_several_commits_returns_each_change_newest_first(
+        self, git_repo, monkeypatch
+    ):
+        commit_on(monkeypatch, git_repo, "2026-03-01", {"a.md": "one\n"})
+        commit_on(monkeypatch, git_repo, "2026-04-01", {"b.md": "other\n"})
+        commit_on(monkeypatch, git_repo, "2026-05-01", {"a.md": "two\n"})
+
+        assert file_history(git_repo, ["a.md"]) == {
+            "a.md": [
+                (date(2026, 5, 1), "one\n", "two\n"),
+                (date(2026, 3, 1), None, "one\n"),
+            ]
+        }
+
+    def test_given_a_change_merged_from_a_branch_gives_each_side_its_own_parent(
+        self, git_repo, monkeypatch
+    ):
+        commit_on(monkeypatch, git_repo, "2026-03-01", {"a.md": "1\n2\n3\n4\n5\n"})
+        git(git_repo, "checkout", "-q", "-b", "side")
+        commit_on(monkeypatch, git_repo, "2026-04-01", {"a.md": "1\n2\n3\n4\nfive\n"})
+        git(git_repo, "checkout", "-q", "-")
+        commit_on(monkeypatch, git_repo, "2026-05-01", {"a.md": "one\n2\n3\n4\n5\n"})
+        git(git_repo, "merge", "-q", "--no-edit", "side")
+
+        assert file_history(git_repo, ["a.md"]) == {
+            "a.md": [  # the merge itself changes nothing either side didn't
+                (date(2026, 5, 1), "1\n2\n3\n4\n5\n", "one\n2\n3\n4\n5\n"),
+                (date(2026, 4, 1), "1\n2\n3\n4\n5\n", "1\n2\n3\n4\nfive\n"),
+                (date(2026, 3, 1), None, "1\n2\n3\n4\n5\n"),
+            ]
+        }
+
+    def test_given_a_renamed_file_follows_it_to_its_old_name(
+        self, git_repo, monkeypatch
+    ):
+        commit_on(monkeypatch, git_repo, "2026-03-01", {"a.md": "kept\n"})
+        git(git_repo, "mv", "a.md", "plans.md")
+        commit_on(monkeypatch, git_repo, "2026-05-01", {})
+
+        assert file_history(git_repo, ["plans.md"]) == {
+            "plans.md": [
+                (date(2026, 5, 1), "kept\n", "kept\n"),
+                (date(2026, 3, 1), None, "kept\n"),
+            ]
+        }
+
+    def test_given_a_file_with_no_commits_returns_no_changes(self, git_repo):
+        commit(git_repo, {"a.md": "a\n"})
+        (git_repo / "new.md").write_text("new\n", encoding="utf-8")
+
+        assert file_history(git_repo, ["new.md"]) == {"new.md": []}
+
+    def test_from_a_subfolder_takes_and_gives_paths_from_there(
+        self, git_repo, monkeypatch
+    ):
+        commit_on(monkeypatch, git_repo, "2026-03-01", {"cfg/a.md": "one\n"})
+
+        assert file_history(git_repo / "cfg", ["a.md"]) == {
+            "a.md": [(date(2026, 3, 1), None, "one\n")]
+        }
+
+    def test_in_a_shallow_clone_the_boundary_has_no_date_and_no_text_before(
+        self, git_repo, monkeypatch, tmp_path_factory
+    ):
+        commit_on(monkeypatch, git_repo, "2026-03-01", {"a.md": "one\n"})
+        commit_on(monkeypatch, git_repo, "2026-05-01", {"a.md": "two\n"})
+        into = tmp_path_factory.mktemp("clone")
+        git(into, "clone", "-q", "--depth=1", git_repo.as_uri(), "shallow")
+
+        assert file_history(into / "shallow", ["a.md"]) == {
+            "a.md": [(None, None, "two\n")]
+        }
+
+
+class TestCommittedTexts:
+    """Real git: each file's text at HEAD, for what stamp compares (#28)."""
+
+    def test_returns_each_files_text_at_head_not_the_working_copy(self, git_repo):
+        commit(git_repo, {"a.md": "committed\n"})
+        (git_repo / "a.md").write_text("edited\n", encoding="utf-8")
+
+        assert committed_texts(git_repo, ["a.md"]) == {"a.md": "committed\n"}
+
+    def test_given_a_file_not_at_head_gives_none(self, git_repo):
+        commit(git_repo, {"a.md": "a\n"})
+        (git_repo / "new.md").write_text("new\n", encoding="utf-8")
+
+        assert committed_texts(git_repo, ["new.md"]) == {"new.md": None}
+
+    def test_given_a_staged_rename_gives_the_text_under_its_old_name(self, git_repo):
+        commit(git_repo, {"a.md": "a long enough text to be seen as renamed\n"})
+        git(git_repo, "mv", "a.md", "plans.md")
+
+        assert committed_texts(git_repo, ["plans.md"]) == {
+            "plans.md": "a long enough text to be seen as renamed\n"
+        }
+
+    def test_before_the_first_commit_gives_none(self, git_repo):
+        (git_repo / "a.md").write_text("a\n", encoding="utf-8")
+
+        assert committed_texts(git_repo, ["a.md"]) == {"a.md": None}

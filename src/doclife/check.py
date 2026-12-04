@@ -66,7 +66,12 @@ def check_documents(
         diagnostics += check_fields(path, fields, settings.types)
         diagnostics += check_place(path, fields, settings)
         diagnostics += check_dates(
-            path, fields, settings.types, today, committed.get(name)
+            path,
+            fields,
+            settings.types,
+            today,
+            committed.get(name),
+            settings.modified_on,
         )
     diagnostics += [
         diagnostic

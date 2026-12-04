@@ -9,9 +9,11 @@ from pathlib import Path
 
 from doclife.check import check_documents, parse_documents
 from doclife.files import is_document
-from doclife.frontmatter import parse_frontmatter
+from doclife.frontmatter import body, parse_date, parse_frontmatter
 from doclife.git import (
     GitError,
+    committed_texts,
+    file_history,
     files_on_branches,
     last_commit_dates,
     read_blobs,
@@ -21,12 +23,19 @@ from doclife.git import (
 )
 from doclife.ids import file_id, index_files, needs_every_document, next_free_id
 from doclife.listing import list_documents
+from doclife.modified import last_body_change
 from doclife.names import comparable
 from doclife.output import FORMATS, LIST_FORMATS, render, render_list, shown
 from doclife.review import review_due
 from doclife.rule_docs import explain
 from doclife.rules import find_rule
-from doclife.settings import Settings, SettingsError, find_settings, load_settings
+from doclife.settings import (
+    BODY_CHANGE,
+    Settings,
+    SettingsError,
+    find_settings,
+    load_settings,
+)
 from doclife.stamp import stamp_file
 
 EXIT_OK = 0
@@ -201,13 +210,15 @@ def _check(
         tracked = tracked_files(root)
         texts = _documents(root, settings, tracked) | texts  # given: new
     indexes = _read_indexes(root, index_files(settings.types), tracked)
+    reported = texts if report is None else report
     committed = last_commit_dates(root)
+    if settings.modified_on == BODY_CHANGE:
+        committed |= _body_changes(root, {n: texts[n] for n in reported}, committed)
     diagnostics = check_documents(
         texts, settings, today, committed, indexes, report=report
     )
     prefix = repo_prefix(root) if output_format == "github" else ""
     sys.stdout.write(render(diagnostics, output_format, root, prefix=prefix))
-    reported = texts if report is None else report
     undated = sum(
         1 for name in reported if name in committed and committed[name] is None
     )
@@ -224,8 +235,33 @@ def _check(
     return EXIT_FOUND if diagnostics else EXIT_OK
 
 
+def _body_changes(
+    root: Path, texts: dict[str, str], committed: dict[str, date | None]
+) -> dict[str, date | None]:
+    """For modified-on = "body": the date each document's body last
+    changed, looked up only where date_modified is older than the last
+    commit, as DL304 would otherwise flag it (#28)."""
+    behind = []
+    for name, text in texts.items():
+        modified = (parse_frontmatter(text) or {}).get("date_modified")
+        day = parse_date(modified.value) if modified else None
+        if day and committed.get(name) and day < committed[name]:
+            behind.append(name)
+    return {
+        name: last_body_change(versions)
+        for name, versions in file_history(root, behind).items()
+    }
+
+
 def _stamp(paths: list[Path], settings: Settings, root: Path, today: date) -> int:
-    for path, _ in _given_documents(paths, settings, root):
+    given = _given_documents(paths, settings, root)
+    at_head = {}
+    if settings.modified_on == BODY_CHANGE:  # a frontmatter-only edit isn't one
+        at_head = committed_texts(root, [name for _, name in given])
+    for path, name in given:
+        before = at_head.get(name)
+        if before is not None and body(before) == body(_read(root, name)):
+            continue
         if stamp_file(path, today):
             print(f"stamped {path.as_posix()}", file=sys.stderr)
     return EXIT_OK

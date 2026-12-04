@@ -53,6 +53,15 @@ def ignore_comments(text: str) -> list[tuple[int, tuple[str, ...]]]:
     return found
 
 
+def body(text: str) -> str:
+    """What the document says: the text after its frontmatter, or all of
+    it when there's none, with \\r\\n read as \\n (#28)."""
+    block = _block(text)
+    if block is not None:  # its lines, then the opening and closing ---
+        text = "".join(text.splitlines(keepends=True)[len(block) + 2 :])
+    return text.replace("\r\n", "\n")
+
+
 def _block(text: str) -> list[tuple[int, str]] | None:
     """The numbered lines inside a closed leading --- block, or None."""
     lines = text.splitlines()

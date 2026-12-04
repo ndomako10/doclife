@@ -10,6 +10,8 @@ from doclife.idpatterns import compile_id, compile_name, compile_status
 from doclife.rules import select_rules
 
 FILE_NAME = "doclife.toml"
+# What moves date_modified (#28): any change to the file, or only to its body.
+ANY_CHANGE, BODY_CHANGE = "any", "body"
 
 
 class SettingsError(Exception):
@@ -45,6 +47,7 @@ class Settings:
     include: tuple[str, ...] = ()
     exclude: tuple[str, ...] = ()
     review_after_days: int | None = None
+    modified_on: str = ANY_CHANGE
     label: Label | None = None
     places: tuple[Place, ...] = ()
     types: dict[str, TypeRules] = field(default_factory=dict)
@@ -63,6 +66,7 @@ _TOP = {
     "include": (_STRINGS, True),
     "exclude": (_STRINGS, False),
     "review-after-days": (_INTEGER, False),
+    "modified-on": (_STRING, False),
     "ignore": (_STRINGS, False),
 }
 _LABEL = {"field": (_STRING, True), "values": (_STRINGS, True)}
@@ -213,6 +217,11 @@ def load_settings(path: Path) -> Settings:
             raise SettingsError(
                 f"{path}: {key!r} {selector!r} is not a rule code, name or group"
             )
+
+    if settings.modified_on not in (ANY_CHANGE, BODY_CHANGE):
+        raise SettingsError(
+            f"{path}: 'modified-on' must be {ANY_CHANGE!r} or {BODY_CHANGE!r}"
+        )
 
     days = settings.review_after_days
     if days is not None and days < 1:

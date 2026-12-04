@@ -1,6 +1,12 @@
 """Reading a document's frontmatter."""
 
-from doclife.frontmatter import Field, first_h1, ignore_comments, parse_frontmatter
+from doclife.frontmatter import (
+    Field,
+    body,
+    first_h1,
+    ignore_comments,
+    parse_frontmatter,
+)
 
 
 class TestParseFrontmatter:
@@ -74,3 +80,21 @@ class TestIgnoreComments:
 
     def test_given_no_frontmatter_returns_nothing(self):
         assert ignore_comments("# doclife: ignore DL401\n") == []
+
+
+class TestBody:
+    """What a document says, apart from its frontmatter (#28)."""
+
+    def test_given_frontmatter_returns_what_follows_it(self):
+        assert body("---\ntype: plan\n---\n# Plan\n") == "# Plan\n"
+
+    def test_given_no_frontmatter_returns_the_whole_text(self):
+        assert body("# Plan\n\nText.\n") == "# Plan\n\nText.\n"
+
+    def test_given_unclosed_frontmatter_returns_the_whole_text(self):
+        assert body("---\ntype: plan\n# Plan\n") == "---\ntype: plan\n# Plan\n"
+
+    def test_given_windows_line_endings_reads_the_same_as_unix_ones(self):
+        assert body("---\r\ntype: plan\r\n---\r\n# Plan\r\n") == body(
+            "---\ntype: plan\n---\n# Plan\n"
+        )

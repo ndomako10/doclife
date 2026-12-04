@@ -372,6 +372,12 @@ it there, and `check` says on stderr how many it skipped. In CI, fetch
 the full history (`fetch-depth: 0` with `actions/checkout`) to check
 them.
 
+With `modified-on = "body"` in `doclife.toml`, only commits that changed
+the body, the text after the frontmatter, count, so a commit that only
+records a review in `last_reviewed` doesn't make `date_modified` stale.
+A merge doesn't count: a change merged from a branch has the date of the
+commit that made it.
+
 ## Why
 
 A stale `date_modified` tells readers the document hasn't changed when it
