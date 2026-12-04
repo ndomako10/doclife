@@ -79,7 +79,15 @@ review = true                # needs last_reviewed; due after 365 days
 ```
 
 Only `include` is required. Unknown keys and values of the wrong kind are
-errors, so a typo can't switch a check off unnoticed. The full format,
+errors, so a typo can't switch a check off unnoticed.
+
+`date_modified` moves with any change to the file. With
+`modified-on = "body"`, only a change to the text after the frontmatter
+counts: `stamp` leaves a file alone when only its frontmatter changed,
+such as a new `last_reviewed`, and DL304 dates each document by the last
+commit that changed its body, following renames.
+
+The full format,
 with labels, numbered types, statuses, indexes and switching rules off,
 is in [ADR-001](docs/ADRs/ADR-001-settings-in-a-doclife-toml.md); a
 type's file-name pattern, `name`, is in
