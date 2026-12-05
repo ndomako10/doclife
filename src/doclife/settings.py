@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from doclife.globs import compile_glob
-from doclife.idpatterns import compile_id, compile_name, compile_status
+from doclife.idpatterns import compile_id, compile_name, compile_status, compile_title
 from doclife.rules import select_rules
 
 FILE_NAME = "doclife.toml"
@@ -32,6 +32,13 @@ class Place:
 
 
 @dataclass(frozen=True)
+class Body:
+    """What a type reads past the frontmatter; nothing by default (ADR-008)."""
+
+    title: str | None = None  # the H1's form, such as ADR-NNN: * (ADR-009)
+
+
+@dataclass(frozen=True)
 class TypeRules:
     review: bool = False
     required: tuple[str, ...] = ()
@@ -40,6 +47,7 @@ class TypeRules:
     name: str | None = None  # the whole file name's form, such as ADR-NNN-* (ADR-005)
     statuses: tuple[str, ...] = ()  # the values a status may start with
     index: str | None = None  # the file listing every document of the type
+    body: Body = Body()
 
 
 @dataclass(frozen=True)
@@ -61,6 +69,7 @@ _STRING = "a string"
 _STRINGS = "a list of strings"
 _INTEGER = "an integer"
 _BOOLEAN = "true or false"
+_TABLE = "a table"
 
 _TOP = {
     "include": (_STRINGS, True),
@@ -79,7 +88,9 @@ _TYPE = {
     "name": (_STRING, False),
     "statuses": (_STRINGS, False),
     "index": (_STRING, False),
+    "body": (_TABLE, False),
 }
+_BODY = {"title": (_STRING, False)}
 _TOP_TABLES = {"label", "places", "types", "per-file-ignores"}
 
 
@@ -121,6 +132,11 @@ def load_settings(path: Path) -> Settings:
             values[field_name] = tuple(value) if kind == _STRINGS else value
         return values
 
+    def read_type(name: str, table: Any) -> TypeRules:
+        values = read(table, _TYPE, f"types.{name}")
+        body = Body(**read(values.pop("body", {}), _BODY, f"types.{name}.body"))
+        return TypeRules(**values, body=body)
+
     top = read(
         {key: value for key, value in data.items() if key not in _TOP_TABLES},
         _TOP,
@@ -152,10 +168,7 @@ def load_settings(path: Path) -> Settings:
             Place(**read(place, _PLACE, f"places[{index}]"))
             for index, place in enumerate(places)
         ),
-        types={
-            name: TypeRules(**read(rules, _TYPE, f"types.{name}"))
-            for name, rules in types.items()
-        },
+        types={name: read_type(name, rules) for name, rules in types.items()},
         per_file_ignores={
             glob: tuple(rules) for glob, rules in per_file_ignores.items()
         },
@@ -199,6 +212,12 @@ def load_settings(path: Path) -> Settings:
                 compile_name(rules.name, rules.id)
         except ValueError as error:
             raise SettingsError(f"{path}: 'types.{name}.name' {error}") from error
+        try:
+            if rules.body.title is not None:
+                compile_title(rules.body.title, rules.id)
+        except ValueError as error:
+            key = f"'types.{name}.body.title'"
+            raise SettingsError(f"{path}: {key} {error}") from error
         for entry in rules.statuses:
             try:
                 compile_status(entry, rules.id)
@@ -243,6 +262,8 @@ def _is_kind(value: Any, kind: str) -> bool:
     if kind == _INTEGER:
         # bool is a subclass of int; `review-after-days = true` is a mistake.
         return isinstance(value, int) and not isinstance(value, bool)
+    if kind == _TABLE:
+        return isinstance(value, dict)
     return isinstance(value, bool)
 
 

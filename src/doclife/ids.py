@@ -1,8 +1,10 @@
-"""A type's numbered documents as a set: ids, names, statuses and indexes.
+"""A type's numbered documents as a set: ids, names, titles, statuses and
+indexes.
 
-A type opts in with `id`, `name`, `statuses` or `index` in its settings
-(ADR-001, ADR-005). File names start with the id, followed by `-` or the
-extension, and have the form `name` sets.
+A type opts in with `id`, `name`, `statuses` or `index` in its settings, or
+a `title` in its body table (ADR-001, ADR-005, ADR-009). File names start
+with the id, followed by `-` or the extension, and have the form `name`
+sets; the first H1 has the form `title` sets.
 """
 
 import re
@@ -17,8 +19,10 @@ from doclife.idpatterns import (
     compile_id,
     compile_status,
     matches_name,
+    matches_title,
     next_id,
     reference_prefix,
+    starts_with_id,
 )
 from doclife.names import comparable
 from doclife.rules import (
@@ -28,6 +32,7 @@ from doclife.rules import (
     MISSING_REFERENCE,
     NOT_IN_INDEX,
     TITLE_ID_MISMATCH,
+    TITLE_MISMATCH,
     UNKNOWN_REFERENCE,
     UNKNOWN_STATUS,
     Diagnostic,
@@ -98,10 +103,8 @@ def _check(
             yield Diagnostic(
                 path, DUPLICATE_ID, f"{id} is also the id of {', '.join(others)}"
             )
-        h1 = first_h1(document.text)
-        if not h1 or not h1[1].startswith(id):
-            message = f"H1 should start with {id}, the file's id"
-            yield Diagnostic(path, TITLE_ID_MISMATCH, message, h1[0] if h1 else 1)
+    if rules.body.title:
+        yield from _check_title(path, document.text, rules, id)
 
     status = document.status
     if status and rules.statuses:
@@ -117,6 +120,33 @@ def _check(
         listed = rf"(?<![\w.-]){name}(?![\w.-])"  # not inside a longer name
         if not re.search(listed, indexes.get(rules.index, "")):
             yield Diagnostic(path, NOT_IN_INDEX, f"not listed in {rules.index}")
+
+
+def _check_title(
+    path: Path, text: str, rules: TypeRules, id: str | None
+) -> Iterator[Diagnostic]:
+    """The first H1 against the type's title (ADR-009). A wrong id, or a
+    missing one the title requires, is DL503; any other difference DL509.
+    A file whose name has no valid id is left to DL501."""
+    title = rules.body.title
+    if rules.id and not id:
+        return
+    h1 = first_h1(text)
+    if not h1:
+        message = f"no H1; it should be like {title}"
+        yield Diagnostic(path, TITLE_MISMATCH, message, 1)
+        return
+    line, heading = h1
+    named = compile_id(rules.id).match(heading) if rules.id else None
+    if named and named.group() != id:
+        message = f"H1 names {named.group()}, not {id}, the file's id"
+        yield Diagnostic(path, TITLE_ID_MISMATCH, message, line)
+    elif not named and starts_with_id(title, rules.id):
+        message = f"H1 should start with {id}, the file's id"
+        yield Diagnostic(path, TITLE_ID_MISMATCH, message, line)
+    elif not matches_title(title, rules.id, heading):
+        message = f"H1 should be like {title}"
+        yield Diagnostic(path, TITLE_MISMATCH, message, line)
 
 
 def _check_status(path: Path, status: Field, rules: TypeRules) -> Iterator[Diagnostic]:
@@ -181,11 +211,14 @@ def next_free_id(
 def _numbered(
     documents: Mapping[str, Document], types: Mapping[str, TypeRules]
 ) -> Iterator[_Document]:
-    """The documents of types with an id, a name, statuses or an index."""
+    """The documents of types with an id, a name, statuses, an index or a
+    title."""
     for path, document in documents.items():
         kind = document.type
         rules = types.get(kind) if kind else None
-        if rules and (rules.id or rules.name or rules.statuses or rules.index):
+        if rules and (
+            rules.id or rules.name or rules.statuses or rules.index or rules.body.title
+        ):
             status = document.fields.get("status") if document.fields else None
             id = file_id(path, rules)
             yield _Document(path, kind, rules, status, document.text, id)

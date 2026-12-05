@@ -20,3 +20,6 @@ statuses = [
     "Superseded by ADR-NNN",
 ]
 index = "docs/ADRs/README.md"
+
+[types.adr.body]
+title = "ADR-NNN: *"  # what DL503 checked before it became opt-in (ADR-009)

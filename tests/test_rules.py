@@ -51,6 +51,14 @@ class TestInvalidName:
         assert rule in select_rules("DL5")
 
 
+class TestTitleMismatch:
+    def test_is_dl509_in_the_id_group(self):
+        [rule] = select_rules("title-mismatch")
+
+        assert rule.code == "DL509"
+        assert rule in select_rules("DL5")
+
+
 class TestMissingReference:
     def test_is_dl508_in_the_id_group(self):
         [rule] = select_rules("missing-reference")

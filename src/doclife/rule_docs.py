@@ -25,6 +25,7 @@ from doclife.rules import (
     NOT_IN_INDEX,
     REVIEWED_IN_FUTURE,
     TITLE_ID_MISMATCH,
+    TITLE_MISMATCH,
     TYPE_NOT_ALLOWED,
     UNKNOWN_LABEL,
     UNKNOWN_REFERENCE,
@@ -500,21 +501,52 @@ Renumber the later document, and update anything that cites it.
     TITLE_ID_MISMATCH: """\
 ## What it checks
 
-For a type with an `id`, that the first H1 after the frontmatter starts
-with the file's id.
+For a type with an `id` and a `title` in its `[types.X.body]` table, that
+the first H1 after the frontmatter names no id of the type but the file's
+own, and starts with the file's id when the `title` does, as in
+`title = "ADR-NNN: *"`. Without a `title`, no H1 is read.
 
 ## Why
 
 Readers see the title; links and citations use the file name. They drift
-apart when a document is renumbered or copied.
+apart when a document is renumbered or copied. An H1 naming another
+document's id is untrue whatever form the repo chose, so even
+`title = "*"` reports it.
 
 ## Example
 
-`ADR-002-cache.md` with the title `# ADR-001: Cache`.
+`ADR-002-cache.md` with the title `# ADR-001: Cache`; or, with
+`title = "ADR-NNN: *"`, the title `# Cache`.
 
 ## How to fix
 
-Make the title start with the file's id: `# ADR-002: Cache`.
+Make the title name the file's id: `# ADR-002: Cache`.
+""",
+    TITLE_MISMATCH: """\
+## What it checks
+
+For a type with a `title` in its `[types.X.body]` table, that the
+document has an H1 after its frontmatter, and that the H1, less trailing
+spaces, has that form. The type's id comes first if the `title` starts
+with it, `YYYY-MM-DD` is a real date, `*` at the end is any text,
+including none, and anything else is matched as written. An H1 whose id
+is wrong or missing is reported as DL503 instead, and a file whose name
+has no valid id as DL501.
+
+## Why
+
+Titles in one form read alike in a list, and say what kind of document
+each one is.
+
+## Example
+
+With `title = "SOP: *"`: `# Replacing a card`. With
+`title = "ADR-NNN: *"`: `# ADR-001 Retry`, which lacks the `: `.
+
+## How to fix
+
+Retitle the document to the type's form, such as
+`# SOP: Replacing a card`.
 """,
     UNKNOWN_STATUS: """\
 ## What it checks

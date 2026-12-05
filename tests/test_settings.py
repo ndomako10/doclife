@@ -120,6 +120,7 @@ class TestUnknownKeys:
             ("[types.policy]\nreveiw = true\n", "types.policy.reveiw"),
             ("[types.adr]\nstatus = []\n", "types.adr.status"),
             ('[adr]\npath = "docs/ADRs/"\n', "adr"),
+            ("[types.adr.body]\nsections = []\n", "types.adr.body.sections"),
         ],
     )
     def test_given_an_unknown_key_anywhere_names_it(self, tmp_path, text, key):
@@ -139,6 +140,8 @@ class TestValueTypes:
             ("review-after-days = true\n", "review-after-days"),
             ("[types.policy]\nreview = 1\n", "types.policy.review"),
             ('[[places]]\npath = "*.md"\ntypes = "adr"\n', "places[0].types"),
+            ("[types.sop.body]\ntitle = 1\n", "types.sop.body.title"),
+            ('[types.sop]\nbody = "SOP: *"\n', "types.sop.body"),
         ],
     )
     def test_given_a_value_of_the_wrong_type_names_the_key(self, tmp_path, text, key):
@@ -300,6 +303,65 @@ class TestNamePattern:
         text = '[types.sop]\nname = ""\n'
 
         with pytest.raises(SettingsError, match="'types.sop.name' must not be empty"):
+            load_settings(write_settings(tmp_path, text))
+
+
+class TestTitlePattern:
+    """A type's H1, in its body table (ADR-009)."""
+
+    def test_given_no_body_table_reads_no_title(self, tmp_path):
+        text = '[types.adr]\nid = "ADR-NNN"\n'
+
+        assert (
+            load_settings(write_settings(tmp_path, text)).types["adr"].body.title
+            is None
+        )
+
+    @pytest.mark.parametrize("title", ["ADR-NNN: *", "ADR-NNN*", "*", "Decision: *"])
+    def test_given_a_title_for_a_numbered_type_reads_it(self, tmp_path, title):
+        text = f'[types.adr]\nid = "ADR-NNN"\n[types.adr.body]\ntitle = "{title}"\n'
+
+        assert (
+            load_settings(write_settings(tmp_path, text)).types["adr"].body.title
+            == title
+        )
+
+    @pytest.mark.parametrize("title", ["SOP: *", "YYYY-MM-DD: *", "FAQ"])
+    def test_given_a_title_for_a_type_with_no_id_reads_it(self, tmp_path, title):
+        text = f'[types.sop.body]\ntitle = "{title}"\n'
+
+        assert (
+            load_settings(write_settings(tmp_path, text)).types["sop"].body.title
+            == title
+        )
+
+    def test_given_an_empty_title_names_the_key(self, tmp_path):
+        text = '[types.sop.body]\ntitle = ""\n'
+
+        with pytest.raises(
+            SettingsError, match="'types.sop.body.title' must not be empty"
+        ):
+            load_settings(write_settings(tmp_path, text))
+
+    @pytest.mark.parametrize("title", ["*: SOP", "SOP: * draft", "* *"])
+    def test_given_a_star_before_the_end_names_the_key(self, tmp_path, title):
+        text = f'[types.sop.body]\ntitle = "{title}"\n'
+
+        with pytest.raises(
+            SettingsError, match=r"'types.sop.body.title' .*\* only at the end"
+        ):
+            load_settings(write_settings(tmp_path, text))
+
+    def test_given_the_id_after_the_start_names_the_key(self, tmp_path):
+        text = (
+            '[types.adr]\nid = "ADR-NNN"\n'
+            '[types.adr.body]\ntitle = "Decision ADR-NNN: *"\n'
+        )
+
+        with pytest.raises(
+            SettingsError,
+            match="'types.adr.body.title' may name the id ADR-NNN only at the start",
+        ):
             load_settings(write_settings(tmp_path, text))
 
 

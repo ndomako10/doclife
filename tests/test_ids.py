@@ -6,16 +6,21 @@ The sample type is an ADR, but nothing here is about ADRs: any type with an
 
 from pathlib import Path
 
+import pytest
+
 from doclife.check import parse_documents
 from doclife.frontmatter import Document
 from doclife.ids import check_ids, index_files, needs_every_document
-from doclife.settings import Settings, TypeRules
+from doclife.settings import Body, Settings, TypeRules
 
 FOLDER = "docs/ADRs/"
 INDEX = "docs/ADRs/README.md"
 TYPES = {
     "adr": TypeRules(
-        id="ADR-NNN", statuses=("Proposed", "Accepted", "Superseded by"), index=INDEX
+        id="ADR-NNN",
+        statuses=("Proposed", "Accepted", "Superseded by"),
+        index=INDEX,
+        body=Body(title="ADR-NNN: *"),
     ),
     "memo": TypeRules(statuses=("Draft", "Sent")),
     "plan": TypeRules(),
@@ -106,19 +111,102 @@ class TestIds:
         assert diagnostic.rule.code == "DL503"
         assert diagnostic.rule.name == "title-id-mismatch"
         assert diagnostic.line == 6
-        assert diagnostic.message == "H1 should start with ADR-001, the file's id"
+        assert diagnostic.message == "H1 names ADR-002, not ADR-001, the file's id"
 
-    def test_given_no_h1_reports_it_at_line_one(self):
+    def test_given_no_h1_reports_the_form_at_line_one(self):
         [diagnostic] = check(doc(A, title="Retry, with no heading"))
 
-        assert diagnostic.rule.code == "DL503"
+        assert diagnostic.rule.code == "DL509"
         assert diagnostic.line == 1
+        assert diagnostic.message == "no H1; it should be like ADR-NNN: *"
 
     def test_given_another_type_shares_the_id_pattern_keeps_them_apart(self):
         types = {**TYPES, "note": TypeRules(id="ADR-NNN")}
         documents = parsed((doc(A), doc("ADR-001-note.md", type="note")))
 
         assert check_ids(documents, types, index_of(A)) == []
+
+
+def titled(title: str | None, id: str | None = "KB-NNNN") -> dict[str, TypeRules]:
+    """One type, kb, with this H1 pattern; None: no body table."""
+    return {"kb": TypeRules(id=id, body=Body(title=title))}
+
+
+def h1_check(heading: str, types: dict[str, TypeRules], name: str = "KB-0012-x.md"):
+    """The id checks on one kb document whose H1 line is `heading`."""
+    text = f"---\ntype: kb\n---\n\n{heading}\n\nText.\n"
+    return check_ids(parsed([(FOLDER + name, text)]), types, {})
+
+
+class TestTitles:
+    """A type's H1, declared in its body table (ADR-009)."""
+
+    def test_given_a_type_with_no_body_table_doesnt_read_the_h1(self):
+        assert h1_check("# Docker basics", titled(None)) == []
+
+    @pytest.mark.parametrize(
+        "heading", ["# Docker basics", "# KB-0012: Docker basics", "# KB-0012"]
+    )
+    def test_given_any_title_accepts_an_h1_with_or_without_the_files_id(self, heading):
+        assert h1_check(heading, titled("*")) == []
+
+    def test_given_any_title_reports_an_h1_naming_another_id(self):
+        [diagnostic] = h1_check("# KB-0013: Docker basics", titled("*"))
+
+        assert diagnostic.rule.code == "DL503"
+        assert diagnostic.line == 5
+        assert diagnostic.message == "H1 names KB-0013, not KB-0012, the file's id"
+
+    def test_given_a_title_requiring_the_id_reports_only_the_missing_id(self):
+        [diagnostic] = h1_check("# Docker basics", titled("KB-NNNN: *"))
+
+        assert diagnostic.rule.code == "DL503"
+        assert diagnostic.message == "H1 should start with KB-0012, the file's id"
+
+    def test_given_the_id_but_not_the_rest_of_the_form_reports_the_form(self):
+        [diagnostic] = h1_check("# KB-0012 Docker basics", titled("KB-NNNN: *"))
+
+        assert diagnostic.rule.code == "DL509"
+        assert diagnostic.rule.name == "title-mismatch"
+        assert diagnostic.line == 5
+        assert diagnostic.message == "H1 should be like KB-NNNN: *"
+
+    @pytest.mark.parametrize("heading", ["# KB-0012", "# KB-0012 Docker basics"])
+    def test_given_the_id_then_a_star_checks_what_dl503_checked_before(self, heading):
+        assert h1_check(heading, titled("KB-NNNN*")) == []
+
+    def test_given_a_prefix_on_a_type_with_no_id_reports_an_h1_without_it(self):
+        types = titled("SOP: *", id=None)
+
+        assert h1_check("# SOP: Replacing a card", types, "card.md") == []
+        assert codes(h1_check("# Replacing a card", types, "card.md")) == ["DL509"]
+
+    def test_given_a_title_with_no_star_requires_the_whole_h1(self):
+        types = titled("FAQ", id=None)
+
+        assert h1_check("# FAQ", types, "faq.md") == []
+        assert codes(h1_check("# FAQ for new starters", types, "faq.md")) == ["DL509"]
+
+    def test_given_a_date_in_the_title_requires_a_real_one(self):
+        types = titled("YYYY-MM-DD: *", id=None)
+
+        assert h1_check("# 2026-03-02: Outage", types, "outage.md") == []
+        assert codes(h1_check("# 2026-02-30: Outage", types, "outage.md")) == ["DL509"]
+
+    def test_matches_the_text_as_written_not_as_a_pattern(self):
+        types = titled("v1.0 *", id=None)
+
+        assert codes(h1_check("# v1x0 notes", types, "notes.md")) == ["DL509"]
+
+    def test_ignores_trailing_spaces_on_the_h1(self):
+        types = titled("SOP: *", id=None)
+
+        assert h1_check("# SOP: Replacing a card   ", types, "card.md") == []
+
+    def test_given_a_file_name_with_no_id_reports_only_that(self):
+        [diagnostic] = h1_check("# Docker basics", titled("KB-NNNN: *"), "docker.md")
+
+        assert diagnostic.rule.code == "DL501"
 
 
 class TestStatuses:

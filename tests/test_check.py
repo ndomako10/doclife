@@ -5,7 +5,7 @@ from datetime import date
 from pathlib import Path
 
 from doclife.check import check_documents
-from doclife.settings import Label, Place, Settings, TypeRules
+from doclife.settings import Body, Label, Place, Settings, TypeRules
 
 TODAY = date(2026, 6, 15)
 INDEX = "docs/ADRs/README.md"
@@ -245,7 +245,10 @@ class TestTypeSuppliedByPlace:
 # The ADR place supplies adr, whose documents are numbered and indexed.
 INDEXED = replace(
     SUPPLYING,
-    types={**SUPPLYING.types, "adr": TypeRules(id="ADR-NNN", index=INDEX)},
+    types={
+        **SUPPLYING.types,
+        "adr": TypeRules(id="ADR-NNN", index=INDEX, body=Body(title="ADR-NNN: *")),
+    },
 )
 
 
