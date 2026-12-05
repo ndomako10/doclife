@@ -4,13 +4,17 @@ output format."""
 import json
 import os
 from collections.abc import Sequence
+from datetime import date
 from pathlib import Path
+from urllib.parse import quote
 
 from doclife.listing import Entry
+from doclife.review import Due
 from doclife.rules import Diagnostic
 
 FORMATS = ("text", "json", "github")  # the first is the default
 LIST_FORMATS = ("text", "json")
+DUE_FORMATS = ("text", "json", "markdown")
 NOT_SET = "-"  # a value a document doesn't set, in the text list
 
 # GitHub's workflow commands: a message escapes %, CR and LF; a property
@@ -18,6 +22,8 @@ NOT_SET = "-"  # a value a document doesn't set, in the text list
 _MESSAGE = {"%": "%25", "\r": "%0D", "\n": "%0A"}
 _MESSAGE_ESCAPES = str.maketrans(_MESSAGE)
 _PROPERTY_ESCAPES = str.maketrans({**_MESSAGE, ":": "%3A", ",": "%2C"})
+# Markdown link text, where a bracket or backslash would end or escape it.
+_LINK_TEXT_ESCAPES = str.maketrans({c: "\\" + c for c in "\\[]"})
 
 
 def render(
@@ -96,3 +102,41 @@ def _cell(value: str | bool | None) -> str:
     if isinstance(value, bool):
         return "yes" if value else "no"
     return value
+
+
+def render_due(
+    due: Sequence[Due], output_format: str, root: Path, today: date, *, prefix: str = ""
+) -> str:
+    """The documents due for review as stdout should show them (#32). text
+    and json show paths from the current folder; markdown, a checklist for
+    an issue, from the repo's top folder, where its links are read. prefix
+    is root's folder from the top one, as for render."""
+    if output_format == "json":
+        entries = [
+            {
+                "path": shown(root, d.path),
+                "last_reviewed": d.last_reviewed and d.last_reviewed.isoformat(),
+                "days": d.days(today),
+                "reason": d.reason,
+            }
+            for d in due
+        ]
+        return json.dumps(entries, indent=2, ensure_ascii=False) + "\n"
+    if output_format == "markdown":
+        lines = []
+        for d in due:
+            path = prefix + d.path
+            link = f"[{path.translate(_LINK_TEXT_ESCAPES)}]({quote(path)})"
+            when = f"last reviewed: {d.last_reviewed}" if d.last_reviewed else None
+            lines.append(f"- [ ] {link} ({when or 'never reviewed'})\n")
+        return "".join(lines)
+    return "".join(
+        f"{shown(root, d.path)}: "
+        + (
+            f"last reviewed {d.last_reviewed}, {d.days(today)} days ago"
+            if d.last_reviewed
+            else "never reviewed"
+        )
+        + "\n"
+        for d in due
+    )

@@ -6,7 +6,7 @@ import pytest
 
 from doclife.check import parse_documents
 from doclife.frontmatter import Document
-from doclife.review import Due, becomes_reviewed, review_due
+from doclife.review import NEVER, OVERDUE, Due, becomes_reviewed, review_due
 from doclife.settings import Place, Settings, StatusRules, TypeRules
 
 TODAY = date(2026, 6, 15)
@@ -27,6 +27,22 @@ def reviews(documents, settings: Settings) -> list[Due]:
 
 def due(*documents) -> list[Due]:
     return reviews(documents, SETTINGS)
+
+
+class TestDueReason:
+    """Why a document is listed, for tools reading review-due (#32)."""
+
+    def test_given_no_review_date_is_never(self):
+        assert Due("a.md", None).reason == NEVER == "never"
+
+    def test_given_a_review_date_is_overdue(self):
+        assert Due("a.md", date(2025, 3, 2)).reason == OVERDUE == "overdue"
+
+    def test_given_a_review_date_counts_the_days_since_it(self):
+        assert Due("a.md", date(2025, 3, 2)).days(TODAY) == 470
+
+    def test_given_no_review_date_has_no_days(self):
+        assert Due("a.md", None).days(TODAY) is None
 
 
 class TestReviewDue:

@@ -37,7 +37,15 @@ from doclife.ids import file_id, index_files, needs_every_document, next_free_id
 from doclife.listing import list_documents
 from doclife.modified import last_body_change
 from doclife.names import comparable
-from doclife.output import FORMATS, LIST_FORMATS, render, render_list, shown
+from doclife.output import (
+    DUE_FORMATS,
+    FORMATS,
+    LIST_FORMATS,
+    render,
+    render_due,
+    render_list,
+    shown,
+)
 from doclife.review import review_due
 from doclife.rule_docs import explain
 from doclife.rules import find_rule
@@ -114,6 +122,12 @@ def main(argv: Sequence[str] | None = None, *, today: date | None = None) -> int
         help="list documents due for review; exits 1 if any are",
     )
     review.add_argument(
+        "--output-format",
+        choices=DUE_FORMATS,
+        default=DUE_FORMATS[0],
+        help="how to write the documents due (default: %(default)s)",
+    )
+    review.add_argument(
         "--exit-zero",
         action="store_true",
         help="exit 0 even when documents are due",
@@ -157,7 +171,7 @@ def main(argv: Sequence[str] | None = None, *, today: date | None = None) -> int
             return _list(args.paths, settings, root, args.output_format)
         if args.command == "next-id":
             return _next_id(args.type, settings, root)
-        return _review_due(settings, root, today, args.exit_zero)
+        return _review_due(settings, root, today, args.output_format, args.exit_zero)
     except (SettingsError, GitError, _Failure) as error:
         print(f"doclife: {error}", file=sys.stderr)
         return EXIT_ERROR
@@ -373,16 +387,13 @@ def _backfill(
     return EXIT_FOUND if undated or (diff and filled) else EXIT_OK
 
 
-def _review_due(settings: Settings, root: Path, today: date, exit_zero: bool) -> int:
+def _review_due(
+    settings: Settings, root: Path, today: date, output_format: str, exit_zero: bool
+) -> int:
     texts = _documents(root, settings, tracked_files(root))
     due = review_due(parse_documents(texts, settings), settings, today)
-    for entry in due:
-        path = shown(root, entry.path)
-        if entry.last_reviewed is None:
-            print(f"{path}: never reviewed")
-        else:
-            days = (today - entry.last_reviewed).days
-            print(f"{path}: last reviewed {entry.last_reviewed}, {days} days ago")
+    prefix = repo_prefix(root) if output_format == "markdown" else ""
+    sys.stdout.write(render_due(due, output_format, root, today, prefix=prefix))
     return EXIT_FOUND if due and not exit_zero else EXIT_OK
 
 

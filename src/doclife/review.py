@@ -7,11 +7,23 @@ from datetime import date, timedelta
 from doclife.frontmatter import REVIEWED, STATUS, Document, field_value, parse_date
 from doclife.settings import Settings
 
+# Why a document is due, for tools reading review-due (#32).
+NEVER = "never"  # no review date
+OVERDUE = "overdue"  # its last review is older than the period
+
 
 @dataclass(frozen=True)
 class Due:
     path: str
     last_reviewed: date | None  # None: never reviewed, or no readable date
+
+    @property
+    def reason(self) -> str:
+        return NEVER if self.last_reviewed is None else OVERDUE
+
+    def days(self, today: date) -> int | None:
+        """The days since the last review, or None when never reviewed."""
+        return (today - self.last_reviewed).days if self.last_reviewed else None
 
 
 def reviewed(document: Document, settings: Settings) -> bool | None:

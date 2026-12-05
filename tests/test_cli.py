@@ -1368,3 +1368,60 @@ class TestBackfillWhenOnlyTheBodyCounts:
         main(["backfill"], today=TODAY)
 
         assert "date_modified: 2026-06-15\n" in read(history, "plan.md")
+
+
+class TestReviewDueFormats:
+    """review-due as json, for tools, and markdown, for an issue (#32)."""
+
+    def test_when_asked_for_json_writes_each_with_its_reason(
+        self, reviewed_repo, capsys
+    ):
+        assert main(["review-due", "--output-format", "json"], today=TODAY) == 1
+
+        assert json.loads(capsys.readouterr().out) == [
+            {
+                "path": "docs/old.md",
+                "last_reviewed": None,
+                "days": None,
+                "reason": "never",
+            }
+        ]
+
+    def test_when_asked_for_markdown_writes_a_checklist_from_the_repo_top(
+        self, reviewed_repo, monkeypatch, capsys
+    ):
+        monkeypatch.setattr("doclife.cli.repo_prefix", lambda root: "")
+        monkeypatch.chdir(reviewed_repo / "docs")
+
+        assert main(["review-due", "--output-format", "markdown"], today=TODAY) == 1
+
+        assert capsys.readouterr().out == (
+            "- [ ] [docs/old.md](docs/old.md) (never reviewed)\n"
+        )
+
+    def test_when_asked_for_markdown_puts_the_settings_folder_first(
+        self, reviewed_repo, monkeypatch, capsys
+    ):
+        monkeypatch.setattr("doclife.cli.repo_prefix", lambda root: "cfg/")
+
+        main(["review-due", "--output-format", "markdown"], today=TODAY)
+
+        assert capsys.readouterr().out == (
+            "- [ ] [cfg/docs/old.md](cfg/docs/old.md) (never reviewed)\n"
+        )
+
+    def test_when_asked_for_text_does_not_ask_git_for_the_prefix(
+        self, reviewed_repo, monkeypatch
+    ):
+        def not_needed(root):
+            raise AssertionError("repo_prefix called")
+
+        monkeypatch.setattr("doclife.cli.repo_prefix", not_needed)
+
+        assert main(["review-due"], today=TODAY) == 1
+
+    def test_when_asked_for_an_unknown_format_exits_2(self, reviewed_repo, capsys):
+        with pytest.raises(SystemExit) as exited:
+            main(["review-due", "--output-format", "github"], today=TODAY)
+
+        assert exited.value.code == 2
