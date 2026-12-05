@@ -4,13 +4,13 @@ project: doclife
 tags: [cli, diagnostics, exit-codes, rule-codes, output-format]
 date_created: 2026-12-01
 date_modified: 2026-12-05
-status: Provisional
+status: Accepted
 ---
 
 # ADR-002: Behave Like Git and Linters on the Command Line
 
 ## Status
-Provisional (reopened for #49; first accepted 2026-12-04)
+Accepted (2026-12-05)
 
 ## Context
 
@@ -236,3 +236,4 @@ None.
 - 2026-12-04: accepted.
 - 2026-12-05: reopened to Provisional for #49: `stamp` also sets
   `last_reviewed` when a document becomes reviewable (ADR-010).
+- 2026-12-05: accepted again.

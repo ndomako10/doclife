@@ -4,13 +4,13 @@ project: doclife
 tags: [cli, output, json, labels, interface]
 date_created: 2026-12-02
 date_modified: 2026-12-05
-status: Provisional
+status: Accepted
 ---
 
 # ADR-007: `doclife list`, What doclife Knows, for Other Tools
 
 ## Status
-Provisional (reopened for #49; first accepted 2026-12-02)
+Accepted (2026-12-05)
 
 ## Context
 
@@ -121,3 +121,4 @@ None.
   which resolution `check` and `list` share.
 - 2026-12-05: reopened to Provisional for #49: each entry gains `status`
   and `reviewed` (ADR-010).
+- 2026-12-05: accepted again.
