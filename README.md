@@ -100,6 +100,20 @@ review = true                # needs last_reviewed; due after 365 days
 Only `include` is required. Unknown keys and values of the wrong kind are
 errors, so a typo can't switch a check off unnoticed.
 
+Where a folder means a field's value, its place can fix it:
+
+```toml
+[[places]]
+path = "assets/servers/**"
+types = ["asset"]
+fields = { kind = "server" }  # each document here writes kind: server
+```
+
+A document there with `kind: printer` is reported (DL206). The field
+stays written in each document, where other tools read it; doclife only
+checks it agrees with the folder. A document without it is left to the
+type's `required` fields.
+
 `date_modified` moves with any change to the file. With
 `modified-on = "body"`, only a change to the text after the frontmatter
 counts: `stamp` leaves a file alone when only its frontmatter changed,
