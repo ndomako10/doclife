@@ -3,14 +3,14 @@ type: adr
 project: doclife
 tags: [settings, configuration, toml]
 date_created: 2026-11-27
-date_modified: 2026-12-04
-status: Accepted
+date_modified: 2026-12-05
+status: Provisional
 ---
 
 # ADR-001: Each Repo's Rules in a `doclife.toml`
 
 ## Status
-Accepted (2026-12-03)
+Provisional (reopened for #53; first accepted 2026-12-03)
 
 ## Context
 
@@ -100,9 +100,10 @@ with `tomllib` from the standard library.
 - **No rule names a type.** ADRs are one repo's numbered type; RFCs,
   incident records and runbooks are others. A type sets `id`, a prefix and
   a run of `N`, one per digit (`ADR-NNN`, `RFC-NNNN`): file names start
-  with the id, ids are unique within the type, and the H1 starts with the
-  file's id. `statuses` lists what a `status` may start with, and an id
-  named in a status must exist. `index` names a file that lists every
+  with the id, ids are unique within the type, and the H1 has the form
+  the type's `title` gives, if it has one (ADR-009). `statuses` lists
+  the forms a `status` may take, each matched whole, with `*` at the end
+  for any text (ADR-006), and an id named in a status must exist. `index` names a file that lists every
   document of the type, and needs an `id`.
 - **`modified-on` says what moves `date_modified`,** for the whole repo
   ([#28](https://github.com/ndomako10/doclife/issues/28)). `"any"`, the
@@ -268,3 +269,6 @@ None.
   each commit with its parent, not with the newest version dated by
   `date_modified`, so merges are left out and a branch's change keeps
   its own date.
+- 2026-12-05: reopened to Provisional for #53: a status matches a
+  `statuses` entry whole, with `*` for any text after it (ADR-006). The
+  H1 line follows ADR-009.

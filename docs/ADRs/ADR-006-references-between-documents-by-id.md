@@ -3,7 +3,7 @@ type: adr
 project: doclife
 tags: [settings, ids, references, statuses, rules]
 date_created: 2026-12-02
-date_modified: 2026-12-04
+date_modified: 2026-12-05
 status: Provisional
 ---
 
@@ -50,18 +50,29 @@ ADR-002, it adds rather than changes, and needs no major version.
   names.** doclife reads frontmatter only (ADR-001), so a link in a
   document's body is not a reference. A reference resolves within its own
   type, as DL505 does today.
+- **A status entry matches a status whole, in ADR-005's pattern
+  language** ([#53](https://github.com/ndomako10/doclife/issues/53)),
+  as a type's `name` and `title` do: text as written, `*` at the end for
+  any text, and `YYYY-MM-DD` for a real date. An entry without `*`
+  allows nothing after it, so `"Active"` doesn't pass `Activated`.
+- **A status that matches more than one entry belongs to the one with
+  the most fixed text,** the text other than `*`: `"Superseded by
+  ADR-NNN*"` over `"Superseded*"`. Only entries ending in `*` can
+  overlap, and the order of `statuses` never matters. Nothing reads
+  which entry a status belongs to until settings per status
+  ([#49](https://github.com/ndomako10/doclife/issues/49), ADR-010).
 - **A status entry can require an id, by containing the type's `id`
-  pattern.** The pattern stands for one id. The entry is still matched
-  against the start of the status, as every entry is:
+  pattern.** The pattern stands for one id:
 
   ```toml
   [types.adr]
   id = "ADR-NNN"
-  statuses = ["Proposed", "Accepted", "Rejected", "Superseded by ADR-NNN"]
+  statuses = ["Proposed", "Accepted", "Rejected", "Superseded by ADR-NNN*"]
   ```
 
   - `Superseded by ADR-007` passes, and so does `Superseded by ADR-007
-    and ADR-009`. DL505 still checks every id the status names.
+    and ADR-009`, through the `*`. DL505 still checks every id the
+    status names.
   - `Superseded by a later one` and `Superseded by ADR-7` fail.
   - The placeholder is the type's own `id` value, written exactly, so a
     type without an `id` has none, and "NNN" inside a word is just text.
@@ -77,9 +88,11 @@ ADR-002, it adds rather than changes, and needs no major version.
 
   A status that matches no entry's fixed text is still DL504
   `unknown-status`. Each status gets one of the two, never both.
-- **Existing settings keep their meaning.** An entry without the
-  placeholder behaves exactly as before. A repo opts in by rewriting one
-  entry, such as `"Superseded by"` to `"Superseded by ADR-NNN"`.
+- **Matching whole is a breaking change before 1.0** (ADR-002). Until
+  #53, an entry matched the start of a status, so every entry allowed
+  any text after it. A repo whose statuses carry more, such as
+  `Accepted (2026-12-04)`, adds `*` to that entry, or gets DL504; the
+  changelog says so.
 - **Built now: the status form (layer 2), under #39.** Layer 1 is
   designed below, under Open questions, and is built when a repo has a
   reference field other than `status`.
@@ -115,6 +128,16 @@ ADR-002, it adds rather than changes, and needs no major version.
   it doesn't read like the status it describes. The placeholder uses the
   same pattern language as `id` and `name` (ADR-005), written where the
   form applies.
+- **Matching the start of the status,** as before #53. Text after an
+  entry needs no `*`, and no repo's results change. Turned down: every
+  entry silently allows more text, and one status can match two entries,
+  `"Superseded"` and `"Superseded by ADR-NNN"`, so settings per status
+  would need an order or a tie-break users must learn.
+- **The first matching entry in `statuses` order wins,** or an error when
+  two entries can overlap. The first makes reordering the list change
+  which documents are reviewed; the second can't be decided from the
+  settings alone, and a repo may want `"Superseded*"` beside a more
+  specific entry.
 - **Reporting a missing id as DL504,** since such a status has none of
   the allowed forms. It needs no new code, but "unknown status" sends the
   reader to the list of statuses, when the fix is to name a document.
@@ -134,9 +157,9 @@ ADR-002, it adds rather than changes, and needs no major version.
 
 ## Consequences
 
-- The pattern language is used in a third place, status entries, after
-  `id` and `name`. A token added to it later must make sense in all
-  three, or be limited to some.
+- The pattern language is used in a fourth place, status entries, after
+  `id`, `name` and `title`, with the same `*` and `YYYY-MM-DD`. A token
+  added to it later must make sense in all four, or be limited to some.
 - An adopting repo replacing its own checker gets this check by rewriting
   its "Superseded by" entry.
 - The DL5xx group now covers references as well as ids and indexes:
@@ -149,3 +172,6 @@ ADR-002, it adds rather than changes, and needs no major version.
 - 2026-12-02: Provisional; the status form and DL508 are built (#39). A
   document naming itself moves from Open questions to Alternatives
   considered, left until someone asks.
+- 2026-12-05: a status entry matches a status whole, with `*` at the end
+  for any text and `YYYY-MM-DD` for a date, and the entry with the most
+  fixed text wins an overlap (#53); a breaking change before 1.0.

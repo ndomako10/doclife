@@ -3,7 +3,7 @@ type: adr
 project: doclife
 tags: [lifecycle, review, statuses, supersession, settings]
 date_created: 2026-12-04
-date_modified: 2026-12-04
+date_modified: 2026-12-05
 status: Proposed
 ---
 
@@ -80,10 +80,11 @@ it's no longer in force.
   hides which documents are reviewed. Either can be added if a repo needs
   one.
 - **A status key names a `statuses` entry exactly,** such as
-  `[types.adr.status."Superseded by ADR-NNN"]`. A document's status
-  matches the entry it starts with, as for `statuses` (ADR-001,
-  ADR-006). A key that names no entry is a settings error, so a typo
-  can't switch review back on unnoticed.
+  `[types.adr.status."Superseded by ADR-NNN*"]`. A document's status
+  belongs to the entry it matches whole, or, when it matches several,
+  to the one with the most fixed text (ADR-006, #53). A key that names
+  no entry is a settings error, so a typo can't switch review back on
+  unnoticed.
 - **A type can set its own review period.** `review-after-days` on a
   type overrides the repo's, so policies can be yearly and runbooks
   quarterly.
@@ -220,3 +221,5 @@ it's no longer in force.
 
 - 2026-12-04: written, from ADR-008's open question on review and
   retirement.
+- 2026-12-05: a status belongs to the entry it matches whole, the one
+  with the most fixed text when several match (#53).
