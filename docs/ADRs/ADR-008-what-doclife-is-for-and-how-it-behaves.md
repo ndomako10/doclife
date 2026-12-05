@@ -76,7 +76,8 @@ switched off it passes everything.
   ADR-001 says and `doclife list` already gives it (ADR-007), so it stays
   in the checks that need only its path, file name and type (#45): its
   place (DL201), its id and file name (DL501, DL507), a duplicate id
-  (DL502), its H1 (DL503) and its index (DL506). Its id also counts as
+  (DL502), its H1 where its type has a `title` (DL503, DL509; ADR-009)
+  and its index (DL506). Its id also counts as
   taken when the next free one is chosen. Checks on fields it doesn't
   have, such as dates, labels and statuses, stay quiet behind DL101:
   adding frontmatter is the one fix for all of them, so reporting each
@@ -94,7 +95,8 @@ switched off it passes everything.
   the type declares one, so a numbered type without a `body` table is no
   longer checked. Before 1.0 that change of default is allowed, as a
   breaking change the changelog marks (ADR-002). The keys the table
-  holds are decided where they're needed, starting with the H1 (#42),
+  holds are decided where they're needed, starting with the H1 (#42,
+  ADR-009),
   and each passes the scope test. Treating the body as opaque text, as
   `modified-on = "body"` does, isn't reading it. Reading another file a
   type names, such as its `index`, is the same kind of opt-in.
@@ -174,3 +176,4 @@ switched off it passes everything.
 - 2026-12-04: for #45, which checks run without frontmatter, and the
   type worked out once for every command.
 - 2026-12-04: Provisional; #45 is the first build under it.
+- 2026-12-04: the H1 checks in the `body` table are ADR-009's (#42).
