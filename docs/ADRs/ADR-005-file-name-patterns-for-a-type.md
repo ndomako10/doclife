@@ -3,7 +3,7 @@ type: adr
 project: doclife
 tags: [settings, file-names, ids, rules]
 date_created: 2026-12-02
-date_modified: 2026-12-04
+date_modified: 2026-12-05
 status: Provisional
 ---
 
@@ -28,6 +28,15 @@ in a fixed form beyond that
 None of these can be required today. ADR-001 is Accepted, so the form is
 added here as a new optional key. Under ADR-002, a new key adds to the
 settings rather than changing them, and needs no major version.
+
+The id also turns up outside the file name
+([#29](https://github.com/ndomako10/doclife/issues/29)):
+
+- in a frontmatter field as well, such as `doc_id: KB-0012` in
+  `KB-0012-printer-setup.md`, where the two can drift apart;
+- in a folder's name rather than the file's, where each document of a
+  type is a folder's `README.md`: `plans/014-new-network/README.md`, with
+  the plan's number in a field such as `plan: 14`.
 
 ## Decision
 
@@ -66,6 +75,41 @@ settings rather than changing them, and needs no major version.
 - **One new rule, DL507 `invalid-name`,** in the DL5xx group with the id
   checks. A file whose id is already wrong gets DL501 only, so one mistake
   isn't reported twice.
+- **A type can take its id from its folder, with `id-in = "folder"`.**
+  The default is `"file"`. The id is read from the name of the folder the
+  document is in, by the same rule as a file name less its extension: the
+  id first, then `-`, `.` or nothing. A document in no folder has no id. `name` then checks the folder's name, DL501
+  reports a folder name with no id, and the type's `index` looks for the
+  folder's name, since every entry would otherwise read `README.md`. Ids
+  stay unique within the type (DL502), so a folder holds one document of
+  the type; the other documents in it take another type.
+- **`id-field` names a frontmatter field that holds the document's id,**
+  and needs `id`. **DL510 `id-field-mismatch`**, at the field's line,
+  reports a value that isn't the id.
+  - Where the `id` pattern is a run of `N` alone, the id is a number, and
+    the two are compared as numbers: `plan: 14` matches the folder
+    `014-new-network`. Such a field often holds a number from elsewhere,
+    such as an issue's, which isn't padded.
+  - With a prefix, the value must be the whole id: `KB-12` isn't
+    `KB-0012`.
+  - A missing field is left to `required` (DL102), and a path with no
+    valid id to DL501.
+
+  ```toml
+  [types.kb]
+  id = "KB-NNNN"
+  id-field = "doc_id"      # doc_id: KB-0012 in KB-0012-printer-setup.md
+
+  [types.plan]
+  id = "NNN"
+  id-in = "folder"         # plans/014-new-network/README.md
+  name = "NNN-*"           # checks the folder's name
+  id-field = "plan"        # plan: 14
+  ```
+
+- **Both are checked when the settings load:** an `id-in` other than
+  `"file"` or `"folder"`, or an `id-field` on a type with no `id`, is an
+  error naming the key.
 
 ## Open questions
 
@@ -95,6 +139,15 @@ settings rather than changing them, and needs no major version.
   a pattern for the title, not the file name, with its own key and rule.
   It is tracked in [#42](https://github.com/ndomako10/doclife/issues/42)
   and can reuse this pattern language.
+- **A `name` pattern over the whole path,** such as `NNN-*/README`, for
+  ids in folders. More to learn and to get right for one case, and `name`
+  would then mean two things.
+- **Reading the id from the folder whenever the file name has none.**
+  Implicit, and a file name missing its id by mistake would quietly take
+  the folder's.
+- **Comparing an `id-field` as numbers for every pattern.** It would let
+  `doc_id: 12` pass for `KB-0012`. Only a pattern with no prefix is a
+  plain number.
 
 ## Consequences
 
@@ -110,3 +163,5 @@ settings rather than changing them, and needs no major version.
 - 2026-12-02: written; one `name` pattern, the title part as a slug in
   form only, and the H1 prefix in its own issue.
 - 2026-12-02: Provisional; `name` and DL507 are built (#25).
+- 2026-12-05: a type's id can come from its folder (`id-in`), and a field
+  can be required to hold it (`id-field`, DL510) (#29).
