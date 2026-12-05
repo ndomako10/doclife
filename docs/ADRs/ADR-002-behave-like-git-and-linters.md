@@ -4,14 +4,14 @@ project: doclife
 tags: [cli, diagnostics, exit-codes, rule-codes, output-format]
 date: 2026-12-01
 date_created: 2026-12-01
-date_modified: 2026-12-02
-status: Accepted
+date_modified: 2026-12-04
+status: Provisional
 ---
 
 # ADR-002: Behave Like Git and Linters on the Command Line
 
 ## Status
-Accepted (2026-12-02; first accepted 2026-12-01)
+Provisional (reopened for #46; first accepted 2026-12-01)
 
 ## Context
 
@@ -117,9 +117,13 @@ where each kind of output goes, below.
   shouldn't change because it upgraded doclife. So a new rule fires only
   for a setting that asks for it, such as a type listing the fields or
   sections it needs. New behaviour comes as a new setting, option or
-  command, and a default changes only to fix a bug. This holds before 1.0
-  too, although semantic versioning would allow breaking changes in a
-  minor release there.
+  command, and a default changes only to fix a bug. Before 1.0 a default
+  may also change when doclife's design calls for it, such as a built-in
+  check becoming one a type asks for (ADR-008), as semantic versioning
+  allows in a minor release there. Each such change is a breaking commit
+  (`!` or a `BREAKING CHANGE:` footer), so the changelog marks it, and
+  the release notes say what a repo does to keep its results. From 1.0,
+  only a major version changes a default.
 - **Exit codes as ruff's.** `0`: no problems, or none left after ignores.
   `1`: problems found. `2`: doclife couldn't run, such as missing or
   invalid settings, not a git repo, or bad arguments (argparse already
@@ -226,3 +230,6 @@ None.
   whose last commit is a boundary have no commit date, and stderr says
   how many.
 - 2026-12-02: accepted again, with #41 built.
+- 2026-12-03: reopened to Provisional for #46: before 1.0, a default may
+  change when the design calls for it, as a breaking commit the changelog
+  marks (ADR-008).
