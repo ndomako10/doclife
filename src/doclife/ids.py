@@ -1,15 +1,16 @@
 """A type's numbered documents as a set: ids, names, titles, statuses and
 indexes.
 
-A type opts in with `id`, `name`, `statuses` or `index` in its settings, or
-a `title` in its body table (ADR-001, ADR-005, ADR-009). File names start
-with the id, followed by `-` or the extension, and have the form `name`
-sets; the first H1 has the form `title` sets.
+A type opts in with `id`, `name`, `statuses`, `index` or `folder-index` in
+its settings, or a `title` in its body table (ADR-001, ADR-005, ADR-009).
+File names start with the id, followed by `-` or the extension, and have the
+form `name` sets; the first H1 has the form `title` sets.
 """
 
+import posixpath
 import re
 from collections import defaultdict
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -25,6 +26,7 @@ from doclife.idpatterns import (
     starts_with_id,
     status_entry,
 )
+from doclife.links import linked_paths, markdown_link
 from doclife.names import comparable
 from doclife.rules import (
     DUPLICATE_ID,
@@ -57,9 +59,18 @@ class _Document:
     id: str | None
 
 
-def index_files(types: Mapping[str, TypeRules]) -> set[str]:
-    """The index files the checks read, each once."""
-    return {rules.index for rules in types.values() if rules.index}
+def index_files(types: Mapping[str, TypeRules], tracked: Sequence[str]) -> set[str]:
+    """The index files the checks read, each once: each type's index, and
+    each tracked file with a folder index's name."""
+    named = {comparable(r.folder_index) for r in types.values() if r.folder_index}
+    in_folders = {n for n in tracked if comparable(posixpath.basename(n)) in named}
+    return {rules.index for rules in types.values() if rules.index} | in_folders
+
+
+def reads_folder_indexes(types: Mapping[str, TypeRules]) -> bool:
+    """Whether the checks read the index files in folders, found among the
+    tracked files."""
+    return any(rules.folder_index for rules in types.values())
 
 
 def needs_every_document(types: Mapping[str, TypeRules]) -> bool:
@@ -75,11 +86,11 @@ def check_ids(
 ) -> list[Diagnostic]:
     """Documents, by path, of types with an id, a name, statuses or an index.
 
-    `indexes` holds each index file's text; an index missing from it lists
-    nothing. A document with no type is left to `check`; one with no
-    frontmatter is checked by the type its place supplies (#45).
+    `indexes` holds each index file's text, by its path; an index missing
+    from it lists nothing. A document with no type is left to `check`; one
+    with no frontmatter is checked by the type its place supplies (#45).
     """
-    indexes = {name: comparable(text) for name, text in indexes.items()}
+    indexes = {comparable(name): comparable(text) for name, text in indexes.items()}
     found = list(_numbered(documents, types))
     owners: dict[tuple[str, str], list[str]] = defaultdict(list)
     for document in found:
@@ -130,8 +141,52 @@ def _check(
     if rules.index and id_name is not None:
         name = re.escape(comparable(path.name if where == IN_FILE else id_name))
         listed = rf"(?<![\w.-]){name}(?![\w.-])"  # not inside a longer name
-        if not re.search(listed, indexes.get(rules.index, "")):
-            yield Diagnostic(path, NOT_IN_INDEX, f"not listed in {rules.index}")
+        if not re.search(listed, indexes.get(comparable(rules.index), "")):
+            yield Diagnostic(path, NOT_IN_INDEX, _not_listed(document, rules.index))
+    if rules.folder_index:
+        message = _not_in_folder_index(document, rules.folder_index, indexes)
+        if message:
+            yield Diagnostic(path, NOT_IN_INDEX, message)
+
+
+def _not_in_folder_index(
+    document: _Document, index_name: str, indexes: Mapping[str, str]
+) -> str | None:
+    """Why the nearest index file at or above the document's folder doesn't
+    link to it, or None when it does (ADR-001). An index file is listed by
+    the nearest one above its own folder; the topmost, by none."""
+    path, index_name = comparable(document.path), comparable(index_name)
+    is_index = posixpath.basename(path) == index_name
+    folders = [posixpath.dirname(path)]
+    while folders[-1]:
+        folders.append(posixpath.dirname(folders[-1]))
+    for folder in folders[1:] if is_index else folders:
+        index = posixpath.join(folder, index_name)
+        if index in indexes:
+            break
+    else:
+        if is_index:
+            return None
+        add = _line_to_add(document, posixpath.dirname(document.path))
+        return f"not listed: no {index_name} in its folder or above; add: {add}"
+    linked = linked_paths(indexes[index], folder)
+    if path in linked or (is_index and posixpath.dirname(path) in linked):
+        return None
+    return _not_listed(document, index)
+
+
+def _not_listed(document: _Document, index: str) -> str:
+    """The message for a document its index doesn't list."""
+    add = _line_to_add(document, posixpath.dirname(index))
+    return f"not listed in {index}; add: {add}"
+
+
+def _line_to_add(document: _Document, folder: str) -> str:
+    """The list item an index in the folder needs: a link to the document
+    named by its first H1, or by its file name when it has none."""
+    h1 = first_h1(document.text)
+    text = h1[1].strip() if h1 else posixpath.basename(document.path)
+    return "- " + markdown_link(text, posixpath.relpath(document.path, folder or "."))
 
 
 def _check_title(
@@ -217,14 +272,11 @@ def next_free_id(
 def _numbered(
     documents: Mapping[str, Document], types: Mapping[str, TypeRules]
 ) -> Iterator[_Document]:
-    """The documents of types with an id, a name, statuses, an index or a
-    title."""
+    """The documents of types checked as a set."""
     for path, document in documents.items():
         kind = document.type
         rules = types.get(kind) if kind else None
-        if rules and (
-            rules.id or rules.name or rules.statuses or rules.index or rules.body.title
-        ):
+        if rules and rules.checked_as_a_set:
             fields = document.fields or {}
             id_field = fields.get(rules.id_field) if rules.id_field else None
             yield _Document(

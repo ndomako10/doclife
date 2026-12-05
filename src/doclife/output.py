@@ -6,8 +6,8 @@ import os
 from collections.abc import Sequence
 from datetime import date
 from pathlib import Path
-from urllib.parse import quote
 
+from doclife.links import markdown_link
 from doclife.listing import Entry
 from doclife.review import Due
 from doclife.rules import Diagnostic
@@ -22,8 +22,6 @@ NOT_SET = "-"  # a value a document doesn't set, in the text list
 _MESSAGE = {"%": "%25", "\r": "%0D", "\n": "%0A"}
 _MESSAGE_ESCAPES = str.maketrans(_MESSAGE)
 _PROPERTY_ESCAPES = str.maketrans({**_MESSAGE, ":": "%3A", ",": "%2C"})
-# Markdown link text, where a bracket or backslash would end or escape it.
-_LINK_TEXT_ESCAPES = str.maketrans({c: "\\" + c for c in "\\[]"})
 
 
 def render(
@@ -126,7 +124,7 @@ def render_due(
         lines = []
         for d in due:
             path = prefix + d.path
-            link = f"[{path.translate(_LINK_TEXT_ESCAPES)}]({quote(path)})"
+            link = markdown_link(path, path)
             when = f"last reviewed: {d.last_reviewed}" if d.last_reviewed else None
             lines.append(f"- [ ] {link} ({when or 'never reviewed'})\n")
         return "".join(lines)

@@ -33,7 +33,13 @@ from doclife.git import (
     tracked_files,
     working_tree_files,
 )
-from doclife.ids import index_files, needs_every_document, next_free_id, path_id
+from doclife.ids import (
+    index_files,
+    needs_every_document,
+    next_free_id,
+    path_id,
+    reads_folder_indexes,
+)
 from doclife.listing import list_documents
 from doclife.modified import last_body_change
 from doclife.names import comparable
@@ -245,11 +251,12 @@ def _check(
     if paths:
         report = {name for _, name in _given_documents(paths, settings, root)}
         texts = {name: _read(root, name) for name in report}
-    tracked = []
-    if not paths or needs_every_document(settings.types):  # always, with an index
-        tracked = tracked_files(root)
+    every = not paths or needs_every_document(settings.types)
+    reads_tracked = every or reads_folder_indexes(settings.types)
+    tracked = tracked_files(root) if reads_tracked else []
+    if every:  # always, with an index
         texts = _documents(root, settings, tracked) | texts  # given: new
-    indexes = _read_indexes(root, index_files(settings.types), tracked)
+    indexes = _read_indexes(root, index_files(settings.types, tracked), tracked)
     reported = texts if report is None else report
     committed = last_commit_dates(root)
     if settings.modified_on == BODY_CHANGE:

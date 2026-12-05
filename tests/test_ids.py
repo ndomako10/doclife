@@ -10,7 +10,13 @@ import pytest
 
 from doclife.check import parse_documents
 from doclife.frontmatter import Document
-from doclife.ids import check_ids, index_files, needs_every_document, path_id
+from doclife.ids import (
+    check_ids,
+    index_files,
+    needs_every_document,
+    path_id,
+    reads_folder_indexes,
+)
 from doclife.settings import Body, Settings, TypeRules
 
 FOLDER = "docs/ADRs/"
@@ -342,7 +348,9 @@ class TestIndexes:
         assert diagnostic.rule.code == "DL506"
         assert diagnostic.rule.name == "not-in-index"
         assert diagnostic.path == Path(FOLDER + B)
-        assert diagnostic.message == f"not listed in {INDEX}"
+        assert diagnostic.message == (
+            f"not listed in {INDEX}; add: - [ADR-002: Retry]({B})"
+        )
 
     def test_given_the_name_only_inside_a_longer_one_reports_it(self):
         indexes = {INDEX: f"- old-{A}\n- {A}x\n"}
@@ -371,7 +379,19 @@ class TestWhatTheChecksRead:
             "plan": TypeRules(),
         }
 
-        assert index_files(types) == {INDEX}
+        assert index_files(types, []) == {INDEX}
+
+    def test_given_a_folder_index_lists_each_tracked_file_of_its_name(self):
+        types = {"runbook": TypeRules(folder_index="README.md")}
+        tracked = ["README.md", "ops/README.md", "ops/backup.md", "ops/README.txt"]
+
+        assert index_files(types, tracked) == {"README.md", "ops/README.md"}
+
+    def test_given_a_folder_index_reads_the_tracked_files(self):
+        assert reads_folder_indexes({"runbook": TypeRules(folder_index="README.md")})
+
+    def test_given_no_folder_index_needs_no_tracked_files(self):
+        assert not reads_folder_indexes(TYPES)
 
     def test_given_a_type_with_an_id_needs_every_document(self):
         assert needs_every_document(TYPES) is True
@@ -558,3 +578,152 @@ class TestIdFields:
 
         assert diagnostic.rule.code == "DL510"
         assert diagnostic.message == f"plan is {value}, not 014, the folder's id"
+
+
+BY_FOLDER = {
+    "runbook": TypeRules(folder_index="README.md"),
+    "plan": TypeRules(id="NNN", id_in="folder", folder_index="README.md"),
+}
+NETWORK = ("plans/014-network/README.md", "---\ntype: plan\n---\n\n# Network\n")
+
+
+def runbook(path: str, heading: str | None = "# Backup") -> tuple[str, str]:
+    body = f"\n{heading}\n" if heading else "\nText.\n"
+    return path, f"---\ntype: runbook\n---\n{body}"
+
+
+def check_folders(*documents: tuple[str, str], indexes: dict[str, str]):
+    found = parse_documents(dict(documents), Settings(types=BY_FOLDER))
+    return check_ids(found, BY_FOLDER, indexes)
+
+
+def messages(diagnostics: list) -> list[str]:
+    return [diagnostic.message for diagnostic in diagnostics]
+
+
+class TestFolderIndexes:
+    """Each document listed by the nearest index file above it (#56)."""
+
+    def test_given_a_link_from_its_folders_index_reports_nothing(self):
+        indexes = {"ops/README.md": "- [Backup](backup.md)\n"}
+
+        assert check_folders(runbook("ops/backup.md"), indexes=indexes) == []
+
+    def test_given_no_link_reports_it_with_the_line_to_add(self):
+        indexes = {"ops/README.md": "# Runbooks\n"}
+
+        [diagnostic] = check_folders(runbook("ops/backup.md"), indexes=indexes)
+
+        assert diagnostic.rule.code == "DL506"
+        assert diagnostic.message == (
+            "not listed in ops/README.md; add: - [Backup](backup.md)"
+        )
+
+    def test_given_no_index_in_its_folder_uses_the_nearest_above(self):
+        indexes = {"README.md": "- [Backup](ops/db/backup.md)\n"}
+
+        assert check_folders(runbook("ops/db/backup.md"), indexes=indexes) == []
+
+    def test_given_an_index_in_its_folder_does_not_look_above_it(self):
+        indexes = {
+            "ops/README.md": "# Runbooks\n",
+            "README.md": "- [Backup](ops/backup.md)\n",
+        }
+
+        found = check_folders(runbook("ops/backup.md"), indexes=indexes)
+
+        assert messages(found) == [
+            "not listed in ops/README.md; add: - [Backup](backup.md)"
+        ]
+
+    def test_given_its_name_with_no_link_reports_it(self):
+        indexes = {"ops/README.md": "backup.md\n"}
+
+        assert codes(check_folders(runbook("ops/backup.md"), indexes=indexes)) == [
+            "DL506"
+        ]
+
+    def test_given_a_link_to_a_document_of_the_same_name_elsewhere_reports_it(
+        self,
+    ):
+        indexes = {"ops/README.md": "- [Backup](../db/backup.md)\n"}
+
+        assert codes(check_folders(runbook("ops/backup.md"), indexes=indexes)) == [
+            "DL506"
+        ]
+
+    @pytest.mark.parametrize(
+        "link",
+        [
+            "[Backup](./backup.md)",
+            "[Backup](backup.md#steps)",
+            "[Backup](<backup.md>)",
+            '[Backup](backup.md "The backup runbook")',
+            "[backup]: backup.md",
+            "[backup]: ./backup.md#steps",
+        ],
+    )
+    def test_given_a_link_in_another_form_finds_it(self, link):
+        indexes = {"ops/README.md": link + "\n"}
+
+        assert check_folders(runbook("ops/backup.md"), indexes=indexes) == []
+
+    def test_given_an_escaped_name_in_the_link_finds_it(self):
+        indexes = {"ops/README.md": "- [Backup](full%20backup.md)\n"}
+
+        assert check_folders(runbook("ops/full backup.md"), indexes=indexes) == []
+
+    def test_given_a_link_up_and_back_down_finds_it(self):
+        indexes = {"ops/db/README.md": "- [Backup](../db/backup.md)\n"}
+
+        assert check_folders(runbook("ops/db/backup.md"), indexes=indexes) == []
+
+    @pytest.mark.parametrize("target", ["014-network/", "014-network/README.md"])
+    def test_given_a_folders_index_is_listed_by_the_index_above_it(self, target):
+        indexes = {"plans/README.md": f"- [Network]({target})\n"}
+
+        assert check_folders(NETWORK, indexes=indexes) == []
+
+    def test_given_a_folders_index_listed_only_by_itself_reports_it(self):
+        indexes = {
+            "plans/014-network/README.md": "- [Network](README.md)\n",
+            "plans/README.md": "# Plans\n",
+        }
+
+        found = check_folders(NETWORK, indexes=indexes)
+
+        assert messages(found) == [
+            "not listed in plans/README.md; add: - [Network](014-network/README.md)"
+        ]
+
+    def test_given_the_topmost_index_reports_nothing(self):
+        indexes = {"README.md": "# Docs\n"}
+
+        assert check_folders(runbook("README.md"), indexes=indexes) == []
+
+    def test_given_no_index_in_its_folder_or_above_says_so(self):
+        [diagnostic] = check_folders(runbook("ops/backup.md"), indexes={})
+
+        assert diagnostic.message == (
+            "not listed: no README.md in its folder or above;"
+            " add: - [Backup](backup.md)"
+        )
+
+    def test_given_no_h1_names_the_link_by_the_file(self):
+        found = check_folders(
+            runbook("ops/backup.md", heading=None), indexes={"ops/README.md": ""}
+        )
+
+        assert messages(found) == [
+            "not listed in ops/README.md; add: - [backup.md](backup.md)"
+        ]
+
+    def test_escapes_brackets_in_the_link_text_and_quotes_the_target(self):
+        found = check_folders(
+            runbook("ops/full backup.md", heading="# Backup [old]"),
+            indexes={"ops/README.md": ""},
+        )
+
+        assert messages(found) == [
+            "not listed in ops/README.md; add: - [Backup \\[old\\]](full%20backup.md)"
+        ]

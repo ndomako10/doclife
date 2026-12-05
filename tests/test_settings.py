@@ -488,6 +488,39 @@ class TestIdField:
             load_settings(write_settings(tmp_path, text))
 
 
+class TestFolderIndex:
+    """An index file in each folder, the nearest one listing each document
+    (#56, ADR-001)."""
+
+    def test_given_a_folder_index_reads_it_with_no_id(self, tmp_path):
+        text = '[types.runbook]\nfolder-index = "README.md"\n'
+
+        rules = load_settings(write_settings(tmp_path, text)).types["runbook"]
+
+        assert rules.folder_index == "README.md"
+
+    def test_given_an_index_as_well_names_both_keys(self, tmp_path):
+        text = (
+            '[types.adr]\nid = "ADR-NNN"\nindex = "docs/README.md"\n'
+            'folder-index = "README.md"\n'
+        )
+
+        with pytest.raises(
+            SettingsError,
+            match="'types.adr.folder-index' can't be set with 'types.adr.index'",
+        ):
+            load_settings(write_settings(tmp_path, text))
+
+    @pytest.mark.parametrize("name", ["docs/README.md", "", "."])
+    def test_given_a_path_or_no_file_name_names_the_key(self, tmp_path, name):
+        text = f'[types.runbook]\nfolder-index = "{name}"\n'
+
+        with pytest.raises(
+            SettingsError, match="'types.runbook.folder-index' must be a file name"
+        ):
+            load_settings(write_settings(tmp_path, text))
+
+
 class TestModifiedOn:
     """What moves date_modified, for the whole repo (#28)."""
 

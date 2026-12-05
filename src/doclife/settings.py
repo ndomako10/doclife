@@ -66,6 +66,8 @@ class TypeRules:
     statuses: tuple[str, ...] = ()  # the forms a status may take (ADR-006)
     status: Mapping[str, StatusRules] = field(default_factory=dict)  # by entry
     index: str | None = None  # the file listing every document of the type
+    # the index file's name in a folder: the nearest one above lists each
+    folder_index: str | None = None
     body: Body = Body()
 
     def id_name(self, path: str) -> str | None:
@@ -76,6 +78,20 @@ class TypeRules:
         if self.id_in == IN_FOLDER:
             return found.parent.name or None
         return found.stem
+
+    @property
+    def checked_as_a_set(self) -> bool:
+        """Whether the type's documents are checked against each other, or
+        against an index: it has an id, a name, statuses, an index, a
+        folder index or a title."""
+        return bool(
+            self.id
+            or self.name
+            or self.statuses
+            or self.index
+            or self.folder_index
+            or self.body.title
+        )
 
     @property
     def reviewable(self) -> bool:
@@ -142,6 +158,7 @@ _TYPE = {
     "statuses": (_STRINGS, False),
     "status": (_TABLE, False),
     "index": (_STRING, False),
+    "folder-index": (_STRING, False),
     "body": (_TABLE, False),
 }
 _BODY = {"title": (_STRING, False)}
@@ -261,6 +278,19 @@ def load_settings(path: Path) -> Settings:
         if rules.index is not None and rules.id is None:
             raise SettingsError(
                 f"{path}: 'types.{name}.index' needs an id, to know each file's entry"
+            )
+        if rules.index is not None and rules.folder_index is not None:
+            raise SettingsError(
+                f"{path}: 'types.{name}.folder-index' can't be set with"
+                f" 'types.{name}.index'"
+            )
+        if rules.folder_index is not None and (
+            rules.folder_index in ("", ".", "..")
+            or any(c in rules.folder_index for c in "/\\")
+        ):
+            raise SettingsError(
+                f"{path}: 'types.{name}.folder-index' must be a file name,"
+                " such as README.md"
             )
         if rules.id_field is not None and rules.id is None:
             raise SettingsError(

@@ -629,6 +629,13 @@ For a type with an `index`, that the index file names each document of
 the type by its file name, or by its folder's name with
 `id-in = "folder"`.
 
+For a type with a `folder-index`, such as `README.md`, that the nearest
+index file in the document's folder or above it links to the document. A
+folder's own index file is linked from the nearest one above its folder,
+and the topmost needs no link. A link counts by the path it resolves to;
+the name in plain text, or a link to another file of the same name, does
+not.
+
 ## Why
 
 Readers browse the index. A document missing from it is hard to find.
@@ -636,12 +643,16 @@ Readers browse the index. A document missing from it is hard to find.
 ## Example
 
 With `index = "docs/ADRs/README.md"`, an `ADR-003-cache.md` the README
-never mentions.
+never mentions. With `folder-index = "README.md"`, an `ops/db/restore.md`
+when `ops/db/` has no README and `ops/README.md` doesn't link to
+`db/restore.md`.
 
 ## How to fix
 
-Add a line naming the file to the index, such as
-`- [ADR-003: Cache](ADR-003-cache.md)`.
+Add the line the message gives to the index it names, such as
+`- [ADR-003: Cache](ADR-003-cache.md)`. The link is named by the
+document's H1, or by its file name when it has none; reword it as you
+like.
 """,
     INVALID_NAME: """## What it checks
 

@@ -396,7 +396,29 @@ class TestCheckCommand:
 
         assert main(["check"], today=TODAY) == 1
         assert capsys.readouterr().out == (
-            "docs/ADRs/ADR-002-cache.md:1:1: DL506 not listed in docs/ADRs/README.md\n"
+            "docs/ADRs/ADR-002-cache.md:1:1: DL506 not listed in docs/ADRs/README.md;"
+            " add: - [ADR-002: Retry](ADR-002-cache.md)\n"
+        )
+
+    def test_when_a_folder_index_misses_a_document_reads_every_index_to_say_so(
+        self, checked_repo, capsys
+    ):
+        settings = checked_repo / "doclife.toml"
+        settings.write_text(
+            settings.read_text(encoding="utf-8")
+            + '\n[[places]]\npath = "ops/**"\ntypes = ["runbook"]\n'
+            + '\n[types.runbook]\nfolder-index = "README.md"\n',
+            encoding="utf-8",
+        )
+        runbook = f"---\ntype: runbook\n{DATES}---\n# Restore\n"
+        write(checked_repo, "ops/README.md", "- [Backup](db/backup.md)\n")
+        write(checked_repo, "ops/db/backup.md", runbook)
+        write(checked_repo, "ops/db/restore.md", runbook)
+
+        assert main(["check"], today=TODAY) == 1
+        assert capsys.readouterr().out == (
+            "ops/db/restore.md:1:1: DL506 not listed in ops/README.md;"
+            " add: - [Restore](db/restore.md)\n"
         )
 
     def test_when_given_paths_reports_only_on_those(self, checked_repo, capsys):
