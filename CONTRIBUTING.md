@@ -49,7 +49,9 @@ On Linux or macOS, the venv's programs are in `.venv/bin/`.
 Versions follow [Semantic Versioning](https://semver.org/). The settings
 file format and the frontmatter fields are doclife's public interface:
 once 1.0 is out, changing either is a major version. Until then, changes
-add to them rather than alter them
+mostly add to them; one that changes a default or a repo's results is a
+breaking commit (`feat!:` or a `BREAKING CHANGE:` footer), which the
+changelog marks, released as a minor version
 ([ADR-002](docs/ADRs/ADR-002-behave-like-git-and-linters.md)).
 
 `CHANGELOG.md` is generated from the commits by
