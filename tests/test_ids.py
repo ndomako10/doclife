@@ -18,7 +18,7 @@ INDEX = "docs/ADRs/README.md"
 TYPES = {
     "adr": TypeRules(
         id="ADR-NNN",
-        statuses=("Proposed", "Accepted", "Superseded by"),
+        statuses=("Proposed", "Accepted", "Superseded by*"),
         index=INDEX,
         body=Body(title="ADR-NNN: *"),
     ),
@@ -217,11 +217,11 @@ class TestStatuses:
         assert diagnostic.rule.name == "unknown-status"
         assert diagnostic.line == 3
         assert diagnostic.message == (
-            "status 'Draft' should start with one of: Proposed, Accepted, Superseded by"
+            "status 'Draft' should be one of: Proposed, Accepted, Superseded by*"
         )
 
-    def test_given_a_status_that_starts_with_an_allowed_one_reports_nothing(self):
-        assert check(doc(A, status="Accepted (2026-01-05)")) == []
+    def test_given_text_after_an_entry_without_a_star_reports_it(self):
+        assert codes(check(doc(A, status="Accepted (2026-01-05)"))) == ["DL504"]
 
     def test_given_a_type_with_statuses_and_no_id_checks_the_status(self):
         memo = doc("call.md", type="memo", status="Lost", title="# Call")
@@ -250,7 +250,7 @@ REFERENCING = {
     **TYPES,
     "adr": TypeRules(
         id="ADR-NNN",
-        statuses=("Proposed", "Accepted", "Superseded by ADR-NNN"),
+        statuses=("Proposed", "Accepted", "Superseded by ADR-NNN*"),
         index=INDEX,
     ),
 }
@@ -289,7 +289,7 @@ class TestRequiredReferences:
         assert diagnostic.line == 3
         assert diagnostic.message == (
             "status 'Superseded by a later one' should name an id:"
-            " Superseded by ADR-NNN"
+            " Superseded by ADR-NNN*"
         )
 
     def test_given_an_id_of_the_wrong_form_reports_it_as_missing(self):
@@ -311,12 +311,28 @@ class TestRequiredReferences:
         types = {
             **REFERENCING,
             "adr": TypeRules(
-                id="ADR-NNN", statuses=("Superseded", "Superseded by ADR-NNN")
+                id="ADR-NNN", statuses=("Superseded*", "Superseded by ADR-NNN")
             ),
         }
         documents = parsed((doc(A, status="Superseded by a later one"),))
 
         assert check_ids(documents, types, index_of(A)) == []
+
+    def test_given_an_id_then_text_the_entry_does_not_allow_reports_unknown_status(
+        self,
+    ):
+        types = {
+            **REFERENCING,
+            "adr": TypeRules(
+                id="ADR-NNN", statuses=("Accepted", "Superseded by ADR-NNN")
+            ),
+        }
+        documents = parsed((doc(A, status="Superseded by ADR-002 (partly)"), doc(B)))
+
+        [diagnostic] = check_ids(documents, types, index_of(A, B))
+
+        assert diagnostic.rule.code == "DL504"
+        assert diagnostic.path == Path(FOLDER + A)
 
 
 class TestIndexes:

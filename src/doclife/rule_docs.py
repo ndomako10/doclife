@@ -551,10 +551,13 @@ Retitle the document to the type's form, such as
     UNKNOWN_STATUS: """\
 ## What it checks
 
-For a type with `statuses`, that the `status` field starts with one of
-them, so `Superseded by ADR-009` matches `Superseded by`. An entry that
-holds the type's id pattern, such as `Superseded by ADR-NNN`, needs an id
-in that place; a status with its text but no id is DL508 instead.
+For a type with `statuses`, that the `status` field has the form of one
+of them, matched whole. An entry is in the pattern language of a type's
+`name`: `*` at the end allows any text after it, so `Retired*` matches
+`Retired: use the new runbook` but `Active` doesn't match `Activated`,
+and `YYYY-MM-DD` stands for a real date. An entry that holds the type's
+id pattern, such as `Superseded by ADR-NNN`, needs an id in that place;
+a status with its text but no id is DL508 instead.
 
 ## Why
 
@@ -564,11 +567,13 @@ lets tools sort by it.
 ## Example
 
 With `statuses = ["Proposed", "Accepted"]`, a document with
-`status: Approved`.
+`status: Approved`, or with `status: Accepted (2026-12-04)`.
 
 ## How to fix
 
-Use one of the statuses, or add the new one to `statuses`.
+Use one of the statuses, or add the new one to `statuses`. If the
+status's form is right but has text after it, end the entry with `*`,
+such as `"Accepted*"`.
 """,
     UNKNOWN_REFERENCE: """\
 ## What it checks

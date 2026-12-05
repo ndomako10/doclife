@@ -5,8 +5,8 @@ An id is a prefix and a run of N, one per digit: `ADR-NNN` matches ADR-001;
 extension: the type's id first, if it has one, then text matched as
 written, `YYYY-MM-DD` for a date and `*` at the end for the title part.
 A title is an H1 in the same language, its `*` any text, and the id
-optional. A status entry is matched as written, the type's id in it
-standing for one id.
+optional. A status entry is one too, matched whole, its `*` any text and
+the type's id anywhere in it standing for one id.
 """
 
 import re
@@ -50,20 +50,23 @@ def next_id(pattern: str, ids: Iterable[str]) -> str:
 
 
 def _compile(pattern: str, id: str | None, rest: str) -> re.Pattern[str]:
-    """A name or title pattern as a regex, with a group for each date: the
-    id first if the pattern starts with it, and `rest` for a final `*`;
+    """A pattern as a regex, with a group for each date: one id where the
+    pattern first holds the type's id, and `rest` for a final `*`;
     ValueError when the pattern can't be used."""
     if not pattern:
         raise ValueError("must not be empty")
     if TITLE_PART in pattern[:-1]:
         raise ValueError(f"may have {TITLE_PART} only at the end")
-    regex = ""
-    if starts_with_id(pattern, id):
-        regex, pattern = compile_id(id).pattern, pattern.removeprefix(id)
     ends_open = pattern.endswith(TITLE_PART)
-    texts = pattern.removesuffix(TITLE_PART).split(DATE)
-    regex += "([0-9]{4}-[0-9]{2}-[0-9]{2})".join(map(re.escape, texts))
+    pattern = pattern.removesuffix(TITLE_PART)
+    before, named, after = pattern.partition(id) if id else (pattern, "", "")
+    regex = _text(before) + (compile_id(id).pattern if named else "") + _text(after)
     return re.compile(regex + (rest if ends_open else ""))
+
+
+def _text(pattern: str) -> str:
+    """Text matched as written, with a group for each date."""
+    return "([0-9]{4}-[0-9]{2}-[0-9]{2})".join(map(re.escape, pattern.split(DATE)))
 
 
 def starts_with_id(pattern: str, id: str | None) -> bool:
@@ -109,21 +112,42 @@ def matches_title(title: str, id: str | None, h1: str) -> bool:
 
 @cache
 def compile_status(entry: str, id: str | None) -> re.Pattern[str]:
-    """The statuses an entry allows, matched from the start: the entry as
-    written, with the type's id pattern in it standing for one id;
-    ValueError when it holds the id pattern more than once."""
-    before = reference_prefix(entry, id)
-    if before is None:
-        return re.compile(re.escape(entry))
-    after = entry[len(before) + len(id) :]
-    if id in after:
+    """The statuses an entry allows, matched whole: `*` any text, and the
+    type's id pattern, anywhere in it, one id (ADR-006); ValueError when
+    the entry can't be used."""
+    if id is not None and entry.count(id) > 1:
         raise ValueError(f"may name the id {id} only once")
-    return re.compile(re.escape(before) + compile_id(id).pattern + re.escape(after))
+    return _compile(entry, id, ANY_TEXT)
 
 
-def reference_prefix(entry: str, id: str | None) -> str | None:
-    """The text before the type's id pattern in a status entry, or None
-    when the entry doesn't hold it."""
-    if id is None or id not in entry:
+def status_entry(statuses: Iterable[str], id: str | None, status: str) -> str | None:
+    """The entry a status belongs to: the one it matches with the most
+    fixed text, the text other than a final `*`, so the order of the
+    entries doesn't matter (#53); None when it matches none. Two entries
+    with as much fixed text can both match only if they differ just in
+    placeholders, and then the first wins."""
+    matching = [
+        entry for entry in statuses if _matches(compile_status(entry, id), status)
+    ]
+    return max(
+        matching, key=lambda entry: len(entry.removesuffix(TITLE_PART)), default=None
+    )
+
+
+def missing_reference(
+    statuses: Iterable[str], id: str | None, status: str
+) -> str | None:
+    """The entry a status would match if it named an id: the status has
+    the entry's text before the type's id, but no id there (ADR-006);
+    None when there's no such entry."""
+    if id is None:
         return None
-    return entry.partition(id)[0]
+    for entry in statuses:
+        before, named, _ = entry.partition(id)
+        if (
+            named
+            and status.startswith(before)
+            and not compile_id(id).match(status, len(before))
+        ):
+            return entry
+    return None

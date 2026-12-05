@@ -17,12 +17,12 @@ from doclife.frontmatter import Document, Field, first_h1
 from doclife.idpatterns import (
     TITLE_PART,
     compile_id,
-    compile_status,
     matches_name,
     matches_title,
+    missing_reference,
     next_id,
-    reference_prefix,
     starts_with_id,
+    status_entry,
 )
 from doclife.names import comparable
 from doclife.rules import (
@@ -154,20 +154,15 @@ def _check_status(path: Path, status: Field, rules: TypeRules) -> Iterator[Diagn
     id pattern, and that has the entry's text before it but no id there,
     is a missing reference rather than an unknown status (ADR-006)."""
     value = status.value
-    if any(compile_status(entry, rules.id).match(value) for entry in rules.statuses):
+    if status_entry(rules.statuses, rules.id, value) is not None:
         return
-    naming = [
-        entry
-        for entry in rules.statuses
-        if (before := reference_prefix(entry, rules.id)) is not None
-        and value.startswith(before)
-    ]
+    naming = missing_reference(rules.statuses, rules.id, value)
     if naming:
-        message = f"status {value!r} should name an id: {naming[0]}"
+        message = f"status {value!r} should name an id: {naming}"
         yield Diagnostic(path, MISSING_REFERENCE, message, status.line)
     else:
         allowed = ", ".join(rules.statuses)
-        message = f"status {value!r} should start with one of: {allowed}"
+        message = f"status {value!r} should be one of: {allowed}"
         yield Diagnostic(path, UNKNOWN_STATUS, message, status.line)
 
 

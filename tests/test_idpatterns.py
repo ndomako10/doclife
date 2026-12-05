@@ -1,8 +1,9 @@
-"""Id and name patterns: the next free id (#24), and file names (#25)."""
+"""Id, name and status patterns: the next free id (#24), file names (#25),
+and the entry a status belongs to (#53)."""
 
 import pytest
 
-from doclife.idpatterns import matches_name, next_id
+from doclife.idpatterns import matches_name, next_id, status_entry
 
 
 class TestNextId:
@@ -72,3 +73,56 @@ class TestMatchesName:
 
     def test_matches_the_prefix_as_written_not_as_a_pattern(self):
         assert not matches_name("v1.0-*", None, "v1x0-notes.md")
+
+
+class TestStatusEntry:
+    """A status belongs to the entry it matches whole (#53, ADR-006)."""
+
+    @pytest.mark.parametrize(
+        ("entry", "status"),
+        [
+            ("Active", "Active"),
+            ("Retired*", "Retired"),
+            ("Retired*", "Retired: use the new runbook"),
+            ("Superseded by ADR-NNN", "Superseded by ADR-007"),
+            ("Superseded by ADR-NNN*", "Superseded by ADR-007 and ADR-009"),
+            ("Accepted YYYY-MM-DD", "Accepted 2026-12-04"),
+        ],
+    )
+    def test_given_a_status_of_the_entrys_form_returns_the_entry(self, entry, status):
+        assert status_entry((entry,), "ADR-NNN", status) == entry
+
+    @pytest.mark.parametrize(
+        ("entry", "status"),
+        [
+            ("Active", "Activated"),
+            ("Active", "Active (2026-12-04)"),
+            ("Active", "active"),
+            ("Superseded by ADR-NNN", "Superseded by ADR-007 and ADR-009"),
+            ("Superseded by ADR-NNN", "Superseded by ADR-7"),
+            ("Accepted YYYY-MM-DD", "Accepted 2026-02-30"),
+            ("Retired*", "Retire"),
+        ],
+    )
+    def test_given_a_status_not_of_the_entrys_form_returns_none(self, entry, status):
+        assert status_entry((entry,), "ADR-NNN", status) is None
+
+    @pytest.mark.parametrize(
+        "entries",
+        [
+            ("Superseded*", "Superseded by ADR-NNN*"),
+            ("Superseded by ADR-NNN*", "Superseded*"),
+        ],
+    )
+    def test_given_two_entries_that_match_returns_the_one_with_more_fixed_text(
+        self, entries
+    ):
+        status = "Superseded by ADR-007"
+
+        assert status_entry(entries, "ADR-NNN", status) == "Superseded by ADR-NNN*"
+
+    def test_given_a_type_with_no_id_reads_the_letters_as_text(self):
+        entry = "Superseded by ADR-NNN"
+
+        assert status_entry((entry,), None, "Superseded by ADR-NNN") == entry
+        assert status_entry((entry,), None, "Superseded by ADR-007") is None

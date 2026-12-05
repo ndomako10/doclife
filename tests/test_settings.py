@@ -275,6 +275,34 @@ class TestStatusReferences:
             load_settings(write_settings(tmp_path, text))
 
 
+class TestStatusPatterns:
+    """Status entries in ADR-005's pattern language (#53, ADR-006)."""
+
+    def test_given_an_entry_ending_in_a_star_reads_it_as_written(self, tmp_path):
+        text = '[types.policy]\nstatuses = ["Active", "Retired*"]\n'
+
+        rules = load_settings(write_settings(tmp_path, text)).types["policy"]
+
+        assert rules.statuses == ("Active", "Retired*")
+
+    def test_given_a_star_before_the_end_names_the_entry(self, tmp_path):
+        text = '[types.policy]\nstatuses = ["Retired* soon"]\n'
+
+        with pytest.raises(
+            SettingsError,
+            match=r"'types.policy.statuses' 'Retired\* soon' may have \* only at the end",
+        ):
+            load_settings(write_settings(tmp_path, text))
+
+    def test_given_an_empty_entry_names_the_key(self, tmp_path):
+        text = '[types.policy]\nstatuses = ["Active", ""]\n'
+
+        with pytest.raises(
+            SettingsError, match="'types.policy.statuses' '' must not be empty"
+        ):
+            load_settings(write_settings(tmp_path, text))
+
+
 class TestNamePattern:
     @pytest.mark.parametrize("name", ["*", "sop-*", "YYYY-MM-DD-*", "faq"])
     def test_given_a_name_for_a_type_with_no_id_reads_it(self, tmp_path, name):
