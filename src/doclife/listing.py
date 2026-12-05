@@ -3,7 +3,7 @@
 from collections.abc import Mapping
 from dataclasses import dataclass
 
-from doclife.checks import find_place, supplied_type
+from doclife.checks import find_place
 from doclife.frontmatter import Document, Field
 from doclife.ids import file_id
 from doclife.settings import Settings
@@ -26,7 +26,7 @@ def list_documents(
     for path in sorted(documents):
         fields = documents[path].fields or {}
         place = find_place(path, settings)
-        kind = _value(fields.get("type")) or supplied_type(place)
+        kind = documents[path].type
         label = None
         if place and place.label is not None:
             label = place.label

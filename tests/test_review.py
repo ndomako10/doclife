@@ -4,7 +4,7 @@ from datetime import date
 
 import pytest
 
-from doclife.frontmatter import parse_frontmatter
+from doclife.check import parse_documents
 from doclife.review import Due, review_due
 from doclife.settings import Place, Settings, TypeRules
 
@@ -16,12 +16,16 @@ SETTINGS = Settings(
 )
 
 
-def document(path: str, *lines: str):
-    return path, parse_frontmatter("\n".join(("---", *lines, "---", "")))
+def document(path: str, *lines: str) -> tuple[str, str]:
+    return path, "\n".join(("---", *lines, "---", ""))
+
+
+def reviews(documents, settings: Settings) -> list[Due]:
+    return review_due(parse_documents(dict(documents), settings), settings, TODAY)
 
 
 def due(*documents) -> list[Due]:
-    return review_due(documents, SETTINGS, TODAY)
+    return reviews(documents, SETTINGS)
 
 
 class TestReviewDue:
@@ -53,7 +57,7 @@ class TestReviewDue:
         assert due(document("a.md", "type: plan", "last_reviewed: never")) == []
 
     def test_given_no_frontmatter_leaves_it_to_check(self):
-        assert due(("a.md", None)) == []
+        assert due(("a.md", "# A\n")) == []
 
     def test_lists_the_never_reviewed_first_then_the_oldest(self):
         listed = due(
@@ -70,12 +74,12 @@ class TestReviewDue:
         documents = [document("a.md", "type: policy")]
 
         with pytest.raises(ValueError, match="review_after_days"):
-            review_due(documents, settings, TODAY)
+            reviews(documents, settings)
 
     def test_given_no_reviewed_type_and_no_review_period_lists_nothing(self):
         settings = Settings(include=("**/*.md",), types={"plan": TypeRules()})
 
-        assert review_due([document("a.md", "type: plan")], settings, TODAY) == []
+        assert reviews([document("a.md", "type: plan")], settings) == []
 
     def test_given_no_type_in_a_place_with_one_reviewed_type_lists_it(self):
         settings = Settings(
@@ -86,6 +90,4 @@ class TestReviewDue:
         )
         documents = [document("policies/leave.md", "last_reviewed: never")]
 
-        assert review_due(documents, settings, TODAY) == [
-            Due("policies/leave.md", None)
-        ]
+        assert reviews(documents, settings) == [Due("policies/leave.md", None)]

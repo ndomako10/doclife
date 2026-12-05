@@ -8,7 +8,7 @@ from doclife.checks import (
     check_dates,
     check_fields,
     check_place,
-    with_supplied_type,
+    document_type,
 )
 from doclife.frontmatter import Document, ignore_comments, parse_frontmatter
 from doclife.globs import glob_match
@@ -20,13 +20,13 @@ from doclife.settings import Settings
 def parse_documents(
     texts: Mapping[str, str], settings: Settings
 ) -> dict[str, Document]:
-    """Each document's frontmatter, with the type its place supplies."""
-    return {
-        name: Document(
-            text, with_supplied_type(name, parse_frontmatter(text), settings)
-        )
-        for name, text in texts.items()
-    }
+    """Each document's frontmatter, and its type: its own, or the one its
+    place supplies."""
+    documents = {}
+    for name, text in texts.items():
+        fields = parse_frontmatter(text)
+        documents[name] = Document(text, fields, document_type(name, fields, settings))
+    return documents
 
 
 def check_documents(
@@ -49,7 +49,7 @@ def check_documents(
     for name, document in documents.items():
         if report is not None and name not in report:
             continue
-        path, fields = Path(name), document.fields
+        path, fields, kind = Path(name), document.fields, document.type
         comments = ignore_comments(document.text)
         named = [(line, s) for line, selectors in comments for s in selectors]
         ignored[name] = _ignored(name, [s for _, s in named], settings)
@@ -63,11 +63,12 @@ def check_documents(
             for line, selector in named
             if not select_rules(selector)
         ]
-        diagnostics += check_fields(path, fields, settings.types)
+        diagnostics += check_fields(path, fields, kind, settings.types)
         diagnostics += check_place(path, fields, settings)
         diagnostics += check_dates(
             path,
             fields,
+            kind,
             settings.types,
             today,
             committed.get(name),

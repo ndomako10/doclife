@@ -2,9 +2,9 @@
 
 from pathlib import Path
 
-from doclife.checks import check_fields
+from doclife.checks import check_fields, document_type
 from doclife.frontmatter import parse_frontmatter
-from doclife.settings import TypeRules
+from doclife.settings import Settings, TypeRules
 
 PATH = Path("docs/a.md")
 TYPES = {
@@ -16,7 +16,10 @@ TYPES = {
 def check(*lines: str) -> list:
     """Check a document whose frontmatter holds these lines."""
     text = "\n".join(("---", *lines, "---", "", "# A"))
-    return check_fields(PATH, parse_frontmatter(text), TYPES)
+    fields = parse_frontmatter(text)
+    return check_fields(
+        PATH, fields, document_type(PATH.as_posix(), fields, Settings()), TYPES
+    )
 
 
 def codes(diagnostics: list) -> list[str]:
@@ -28,7 +31,7 @@ class TestCheckFields:
         assert check("type: adr", "date: 2026-01-05", "status: Accepted") == []
 
     def test_given_no_frontmatter_reports_it_at_line_one_and_nothing_else(self):
-        [diagnostic] = check_fields(PATH, parse_frontmatter("# A\n"), TYPES)
+        [diagnostic] = check_fields(PATH, parse_frontmatter("# A\n"), None, TYPES)
 
         assert diagnostic.rule.code == "DL101"
         assert diagnostic.rule.name == "no-frontmatter"

@@ -40,7 +40,7 @@ class _Document:
     path: str
     kind: str
     rules: TypeRules
-    fields: Mapping[str, Field]
+    status: Field | None  # None also without frontmatter
     text: str
     id: str | None
 
@@ -64,7 +64,8 @@ def check_ids(
     """Documents, by path, of types with an id, a name, statuses or an index.
 
     `indexes` holds each index file's text; an index missing from it lists
-    nothing. A document with no frontmatter or no type is left to `check`.
+    nothing. A document with no type is left to `check`; one with no
+    frontmatter is checked by the type its place supplies (#45).
     """
     indexes = {name: comparable(text) for name, text in indexes.items()}
     found = list(_numbered(documents, types))
@@ -102,7 +103,7 @@ def _check(
             message = f"H1 should start with {id}, the file's id"
             yield Diagnostic(path, TITLE_ID_MISMATCH, message, h1[0] if h1 else 1)
 
-    status = document.fields.get("status")
+    status = document.status
     if status and rules.statuses:
         yield from _check_status(path, status, rules)
     if status and rules.id:
@@ -182,9 +183,9 @@ def _numbered(
 ) -> Iterator[_Document]:
     """The documents of types with an id, a name, statuses or an index."""
     for path, document in documents.items():
-        fields = document.fields
-        kind = fields.get("type") if fields else None
-        rules = types.get(kind.value) if kind else None
+        kind = document.type
+        rules = types.get(kind) if kind else None
         if rules and (rules.id or rules.name or rules.statuses or rules.index):
+            status = document.fields.get("status") if document.fields else None
             id = file_id(path, rules)
-            yield _Document(path, kind.value, rules, fields, document.text, id)
+            yield _Document(path, kind, rules, status, document.text, id)

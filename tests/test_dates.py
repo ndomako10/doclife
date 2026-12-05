@@ -3,9 +3,9 @@
 from datetime import date
 from pathlib import Path
 
-from doclife.checks import check_dates
+from doclife.checks import check_dates, document_type
 from doclife.frontmatter import parse_frontmatter
-from doclife.settings import TypeRules
+from doclife.settings import Settings, TypeRules
 
 PATH = Path("docs/a.md")
 TODAY = date(2026, 6, 15)
@@ -16,7 +16,15 @@ MODIFIED = "date_modified: 2026-03-02"
 
 def check(*lines: str, committed: date | None = None) -> list:
     text = "\n".join(("---", *lines, "---", "", "# A"))
-    return check_dates(PATH, parse_frontmatter(text), TYPES, TODAY, committed)
+    fields = parse_frontmatter(text)
+    return check_dates(
+        PATH,
+        fields,
+        document_type(PATH.as_posix(), fields, Settings()),
+        TYPES,
+        TODAY,
+        committed,
+    )
 
 
 def codes(diagnostics: list) -> list[str]:
@@ -28,7 +36,7 @@ class TestCreatedAndModified:
         assert check("type: plan", CREATED, MODIFIED) == []
 
     def test_given_no_frontmatter_leaves_it_to_the_fields_check(self):
-        assert check_dates(PATH, None, TYPES, TODAY, None) == []
+        assert check_dates(PATH, None, None, TYPES, TODAY, None) == []
 
     def test_given_a_missing_date_names_it_at_line_one(self):
         [diagnostic] = check("type: plan", CREATED)

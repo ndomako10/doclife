@@ -6,9 +6,10 @@ The sample type is an ADR, but nothing here is about ADRs: any type with an
 
 from pathlib import Path
 
-from doclife.frontmatter import Document, parse_frontmatter
+from doclife.check import parse_documents
+from doclife.frontmatter import Document
 from doclife.ids import check_ids, index_files, needs_every_document
-from doclife.settings import TypeRules
+from doclife.settings import Settings, TypeRules
 
 FOLDER = "docs/ADRs/"
 INDEX = "docs/ADRs/README.md"
@@ -37,7 +38,7 @@ def doc(
 
 
 def parsed(documents) -> dict[str, Document]:
-    return {path: Document(text, parse_frontmatter(text)) for path, text in documents}
+    return parse_documents(dict(documents), Settings(types=TYPES))
 
 
 def index_of(*names: str) -> dict[str, str]:

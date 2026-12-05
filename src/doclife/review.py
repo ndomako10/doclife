@@ -1,11 +1,10 @@
 """Which documents are due for review."""
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date, timedelta
 
-from doclife.checks import with_supplied_type
-from doclife.frontmatter import Field, parse_date
+from doclife.frontmatter import Document, parse_date
 from doclife.settings import Settings
 
 
@@ -16,7 +15,7 @@ class Due:
 
 
 def review_due(
-    documents: Iterable[tuple[str, Mapping[str, Field] | None]],
+    documents: Mapping[str, Document],
     settings: Settings,
     today: date,
 ) -> list[Due]:
@@ -31,11 +30,10 @@ def review_due(
         raise ValueError("a reviewed type needs review_after_days")
     period = timedelta(days=settings.review_after_days)
     due = []
-    for path, fields in documents:
-        fields = with_supplied_type(path, fields, settings)
-        kind = fields.get("type") if fields else None
-        rules = settings.types.get(kind.value) if kind else None
-        if not rules or not rules.review:
+    for path, document in documents.items():
+        fields, kind = document.fields, document.type
+        rules = settings.types.get(kind) if kind else None
+        if fields is None or not rules or not rules.review:
             continue
         reviewed = fields.get("last_reviewed")
         last = parse_date(reviewed.value) if reviewed else None  # never: None too

@@ -75,8 +75,10 @@ doesn't.
 
 ## Why
 
-Every other check reads the frontmatter. A document without it has no
-type, dates or owner for anyone to read.
+Most checks read the frontmatter. A document without it has no type,
+dates or owner for anyone to read. The checks that need only its path,
+file name and the type its place supplies still run: its place, its id,
+its H1 and its index.
 
 ## Example
 

@@ -599,6 +599,23 @@ class TestNextIdCommand:
         assert main(["next-id", "adr"]) == 0
         assert capsys.readouterr().err == ""
 
+    def test_counts_a_document_with_no_frontmatter_whose_place_supplies_the_type(
+        self, numbered_repo, capsys
+    ):
+        write(
+            numbered_repo,
+            "doclife.toml",
+            NUMBERED + '\n[[places]]\npath = "docs/ADRs/**"\ntypes = ["adr"]\n',
+        )
+        committed(
+            numbered_repo,
+            numbered("adr", "ADR-001-retry.md"),
+            ("docs/ADRs/ADR-002-cache.md", "# ADR-002: Cache\n"),
+        )
+
+        assert main(["next-id", "adr"]) == 0
+        assert capsys.readouterr().out == "ADR-003\n"
+
     def test_given_a_type_the_settings_do_not_have_exits_2_and_says_so(
         self, numbered_repo, capsys
     ):

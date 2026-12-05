@@ -268,11 +268,8 @@ def _stamp(paths: list[Path], settings: Settings, root: Path, today: date) -> in
 
 
 def _review_due(settings: Settings, root: Path, today: date, exit_zero: bool) -> int:
-    documents = [
-        (name, parse_frontmatter(text))
-        for name, text in _documents(root, settings, tracked_files(root)).items()
-    ]
-    due = review_due(documents, settings, today)
+    texts = _documents(root, settings, tracked_files(root))
+    due = review_due(parse_documents(texts, settings), settings, today)
     for entry in due:
         path = shown(root, entry.path)
         if entry.last_reviewed is None:

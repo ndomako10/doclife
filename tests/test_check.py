@@ -5,7 +5,7 @@ from datetime import date
 from pathlib import Path
 
 from doclife.check import check_documents
-from doclife.settings import Place, Settings, TypeRules
+from doclife.settings import Label, Place, Settings, TypeRules
 
 TODAY = date(2026, 6, 15)
 INDEX = "docs/ADRs/README.md"
@@ -240,3 +240,66 @@ class TestTypeSuppliedByPlace:
         assert found(check({RUNBOOK: "# Restore\n"}, settings=SUPPLYING)) == [
             (RUNBOOK, "DL101")
         ]
+
+
+# The ADR place supplies adr, whose documents are numbered and indexed.
+INDEXED = replace(
+    SUPPLYING,
+    types={**SUPPLYING.types, "adr": TypeRules(id="ADR-NNN", index=INDEX)},
+)
+
+
+class TestDocumentWithNoFrontmatter:
+    """A check that can run still runs: what needs only the path, the file
+    name and the type its place supplies (ADR-008, #45)."""
+
+    def test_given_two_sharing_an_id_reports_the_duplicate(self):
+        texts = {A: "# ADR-001: Retry\n", B: "# ADR-001: Cache\n"}
+
+        assert sorted(found(check(texts, settings=INDEXED))) == [
+            (B, "DL101"),
+            (B, "DL502"),
+            (A, "DL101"),
+            (A, "DL502"),
+        ]
+
+    def test_given_an_h1_without_the_id_reports_it(self):
+        assert found(check({A: "# Retry\n"}, settings=INDEXED)) == [
+            (A, "DL101"),
+            (A, "DL503"),
+        ]
+
+    def test_given_a_file_its_index_doesnt_list_reports_it(self):
+        name = "docs/ADRs/ADR-002-queue.md"
+
+        assert found(check({name: "# ADR-002: Queue\n"}, settings=INDEXED)) == [
+            (name, "DL101"),
+            (name, "DL506"),
+        ]
+
+    def test_given_a_file_name_without_an_id_reports_it(self):
+        name = "docs/ADRs/retry.md"
+
+        assert found(check({name: "# Retry\n"}, settings=INDEXED)) == [
+            (name, "DL101"),
+            (name, "DL501"),
+            (name, "DL506"),  # nor is it in the index
+        ]
+
+    def test_given_a_path_in_no_place_reports_it(self):
+        assert found(check({"notes.md": "# Notes\n"}, settings=INDEXED)) == [
+            ("notes.md", "DL101"),
+            ("notes.md", "DL201"),
+        ]
+
+    def test_given_a_type_with_a_label_leaves_the_missing_label_to_dl101(self):
+        labelled = replace(INDEXED, label=Label("visibility", ("public", "internal")))
+
+        assert found(check({A: "# ADR-001: Retry\n"}, settings=labelled)) == [
+            (A, "DL101")
+        ]
+
+    def test_given_a_place_with_several_types_reports_only_the_frontmatter(self):
+        name = "docs/ADR-001-retry.md"  # docs/** allows plan and adr
+
+        assert found(check({name: "# Retry\n"}, settings=INDEXED)) == [(name, "DL101")]

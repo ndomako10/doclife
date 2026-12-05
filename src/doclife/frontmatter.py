@@ -23,10 +23,12 @@ class Field:
 
 @dataclass(frozen=True)
 class Document:
-    """A document's text and its frontmatter, parsed once for every check."""
+    """A document's text, its frontmatter and its type, read once for every
+    check."""
 
     text: str
     fields: dict[str, Field] | None  # None: no frontmatter
+    type: str | None  # its own, or the one its place supplies (ADR-001)
 
 
 def parse_frontmatter(text: str) -> dict[str, Field] | None:

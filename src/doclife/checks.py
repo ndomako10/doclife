@@ -33,7 +33,10 @@ REVIEW_NEVER = "never"  # last_reviewed for a document not yet reviewed
 
 
 def check_fields(
-    path: Path, fields: dict[str, Field] | None, types: Mapping[str, TypeRules]
+    path: Path,
+    fields: dict[str, Field] | None,
+    kind: str | None,
+    types: Mapping[str, TypeRules],
 ) -> list[Diagnostic]:
     """The fields the document's type needs: its type, the type's required
     fields, and last_reviewed when the type is reviewed."""
@@ -46,9 +49,8 @@ def check_fields(
     def line(key: str) -> int:
         return fields[key].line if key in fields else 1
 
-    if missing("type"):
+    if kind is None:
         return [Diagnostic(path, MISSING_TYPE, "'type' missing", line("type"))]
-    kind = fields["type"].value
     rules = types.get(kind, TypeRules())
 
     diagnostics = [
@@ -78,22 +80,16 @@ def find_place(path: str, settings: Settings) -> Place | None:
     return next((p for p in settings.places if glob_match(p.path, path)), None)
 
 
-def with_supplied_type(
+def document_type(
     path: str, fields: dict[str, Field] | None, settings: Settings
-) -> dict[str, Field] | None:
-    """The fields, with the type its place supplies when the document sets
-    none and the place allows only one (ADR-001)."""
-    if fields is None or ("type" in fields and fields["type"].value):
-        return fields
-    supplied = supplied_type(find_place(path, settings))
-    if supplied is None:
-        return fields
-    line = fields["type"].line if "type" in fields else 1
-    return {**fields, "type": Field(supplied, line)}
-
-
-def supplied_type(place: Place | None) -> str | None:
-    """The type a place supplies: its only type, if it has one."""
+) -> str | None:
+    """The type the document writes, or else the one its place supplies
+    when the place allows only one (ADR-001), with or without frontmatter
+    (#45)."""
+    written = fields.get("type") if fields else None
+    if written and written.value:
+        return written.value
+    place = find_place(path, settings)
     return place.types[0] if place and len(place.types) == 1 else None
 
 
@@ -103,12 +99,13 @@ def check_place(
     """The document's type and label against the first place that matches
     its path, relative to the repo root. Places are opt-in: with none, only
     the label is checked, and each document sets its own. Missing
-    frontmatter or type is check_fields' to report."""
-    if fields is None:
-        return []
+    frontmatter or type is check_fields' to report, so without frontmatter
+    only the place is checked (#45)."""
     place = find_place(path.as_posix(), settings)
     if place is None and settings.places:
         return [Diagnostic(path, NO_PLACE, "matches no place in doclife.toml")]
+    if fields is None:
+        return []
 
     diagnostics = []
     kind = fields.get("type")
@@ -164,6 +161,7 @@ def check_place(
 def check_dates(
     path: Path,
     fields: dict[str, Field] | None,
+    kind: str | None,
     types: Mapping[str, TypeRules],
     today: date,
     committed: date | None,
@@ -180,8 +178,7 @@ def check_dates(
     def add(rule: Rule, message: str, line: int = 1) -> None:
         diagnostics.append(Diagnostic(path, rule, message, line))
 
-    kind = fields.get("type")
-    declared = types.get(kind.value, TypeRules()).dates if kind else ()
+    declared = types.get(kind, TypeRules()).dates if kind else ()
     dates: dict[str, date | None] = {}
     for key in dict.fromkeys((*FIXED_DATES, *declared)):
         field = fields.get(key)
