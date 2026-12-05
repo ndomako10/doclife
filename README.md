@@ -5,8 +5,19 @@ type and its created, modified and last-reviewed dates. A pre-commit hook
 stamps the modified date, a checker enforces the rest, and a report lists
 documents due for review.
 
-**Status: alpha.** 0.1.0 is the first release. Until 1.0, new versions add
-to the settings and frontmatter fields rather than change them
+It answers one question: **can I trust this document?** Is it current,
+has anyone checked it lately, is it what it says it is, and is it where
+it belongs? Stale documentation looks as authoritative as current
+documentation until someone follows it; doclife makes it fail as loudly
+as a broken test. It fixes what a machine can know, such as dates, asks
+people only what needs judgement, and leaves style, links and prose to
+the tools built for them. [ADR-008](docs/ADRs/ADR-008-what-doclife-is-for-and-how-it-behaves.md)
+says what follows from that.
+
+**Status: alpha.** Until 1.0, new versions mostly add to the settings and
+frontmatter fields. A default may still change when the design calls for
+it; the changelog marks each such change as breaking and says how to keep
+your results
 ([ADR-002](docs/ADRs/ADR-002-behave-like-git-and-linters.md)).
 
 ## What it does
