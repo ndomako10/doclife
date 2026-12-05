@@ -117,6 +117,11 @@ Before 0.3.0, every numbered type's H1 had to start with its id;
 `title = "ADR-NNN*"` keeps that check. The pattern is in
 [ADR-009](docs/ADRs/ADR-009-a-types-h1-in-its-body-table.md).
 
+A type's `statuses` use the same patterns, matched whole:
+`statuses = ["Draft", "Active", "Retired*"]` allows `Retired: use the
+new runbook` but not `Active (2026-12-04)`. Before 0.3.0, a status had
+only to start with an entry; ending the entry with `*` keeps that.
+
 The full format,
 with labels, numbered types, statuses, indexes and switching rules off,
 is in [ADR-001](docs/ADRs/ADR-001-settings-in-a-doclife-toml.md); a
