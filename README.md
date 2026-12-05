@@ -33,7 +33,9 @@ your results
   statuses and the index, and that a status such as `Superseded by
   ADR-007` names a document that exists.
 - Checks that a type's file names have one form, such as
-  `ADR-001-retry-policy.md` or `2026-03-02-database-outage.md`.
+  `ADR-001-retry-policy.md` or `2026-03-02-database-outage.md`, and, for
+  a type that asks, that its H1 does too, such as `# SOP: Replacing a
+  card`.
 - Switches any rule off for the repo, for files matching a glob, or with a
   comment in one document's frontmatter.
 - Writes problems as text, JSON, or GitHub annotations that show on the
@@ -97,6 +99,21 @@ errors, so a typo can't switch a check off unnoticed.
 counts: `stamp` leaves a file alone when only its frontmatter changed,
 such as a new `last_reviewed`, and DL304 dates each document by the last
 commit that changed its body, following renames.
+
+doclife reads past the frontmatter only where a type asks, in its
+`[types.X.body]` table. There, `title` is the form of the document's H1:
+
+```toml
+[types.adr]
+id = "ADR-NNN"
+[types.adr.body]
+title = "ADR-NNN: *"         # "# ADR-001: Retry policy"; "*" alone allows any
+```
+
+An H1 that names another document's id is reported whatever the form.
+Before 0.3.0, every numbered type's H1 had to start with its id;
+`title = "ADR-NNN*"` keeps that check. The pattern is in
+[ADR-009](docs/ADRs/ADR-009-a-types-h1-in-its-body-table.md).
 
 The full format,
 with labels, numbered types, statuses, indexes and switching rules off,
