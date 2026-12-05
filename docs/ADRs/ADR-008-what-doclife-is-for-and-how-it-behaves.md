@@ -2,16 +2,15 @@
 type: adr
 project: doclife
 tags: [purpose, scope, behaviour, rules, settings]
-date: 2026-12-03
 date_created: 2026-12-03
 date_modified: 2026-12-04
-status: Accepted
+status: Provisional
 ---
 
 # ADR-008: What doclife Is For, and How It Behaves
 
 ## Status
-Accepted (2026-12-04)
+Provisional (reopened for the lifecycle purpose; first accepted 2026-12-04)
 
 ## Context
 
@@ -29,45 +28,107 @@ doclife read the body of every document of a type. ADR-001 already put
 required sections outside doclife, as rules about one repo's content, so
 the decisions disagree.
 
-The one check that reads a body today, DL503, shows the cost of an
-assumption built in. It requires a numbered type's H1 to start with the
-file's id. A repo whose numbered documents have plain titles, such as
-`KB-0012-docker-basics.md` titled `# Docker Basics`, gets DL503 on every
-one and has to switch it off for the folder. A built-in opinion about
+The one check that read a body, DL503, showed the cost of an assumption
+built in. It required a numbered type's H1 to start with the file's id.
+A repo whose numbered documents have plain titles, such as
+`KB-0012-docker-basics.md` titled `# Docker Basics`, got DL503 on every
+one and had to switch it off for the folder. A built-in opinion about
 how people title documents became noise.
 
 A failure goes the other way in
 [#45](https://github.com/ndomako10/doclife/issues/45): a document with no
-frontmatter drops out of the id, index and H1 checks, so with DL101
-switched off it passes everything.
+frontmatter dropped out of the id, index and H1 checks, so with DL101
+switched off it passed everything.
+
+The name says what the tool was meant to be: a manager of a document's
+life. A first version of this ADR stated the purpose as trust alone,
+"can I trust this document?". That is a question asked when a document
+is read, and as a scope test it favoured checking and left out the two
+ends of a document's life: starting a document in its type's shape
+([#30](https://github.com/ndomako10/doclife/issues/30)) and retiring
+one, which nothing covers yet. It also said doclife writes only the date
+fields, which kept it from carrying out decisions people had already
+made. A tool that only reports adds work, and gets switched off as
+surely as one that reports too much.
+
+The tools around doclife set the edges. Content is covered well:
+markdownlint for structure and style, Vale for prose, lychee for links.
+Lifecycle tools exist for ADRs alone (adr-tools, log4brains), each with
+its own numbering. Document management systems (Confluence, SharePoint,
+Backstage) manage a lifecycle, but outside git, with workflows, people
+and servers. What's missing is a lifecycle for any type of document,
+kept in git and enforced in CI.
 
 ## Decision
 
-- **doclife answers one question: can I trust this document?** Is it
-  current, has anyone checked it lately, is it what it says it is, and is
-  it where it belongs? Documentation goes stale silently: a stale runbook
-  looks as authoritative as a current one until someone follows it.
-  doclife makes that fail as loudly as a broken test. Every rule traces
-  back to metadata that is missing or untrue: a `date_modified` git
-  contradicts, a `last_reviewed` long past, a `status` naming an id that
-  doesn't exist, two documents with one id, a type in the wrong folder.
-  Whether a document is well written or well formatted is not doclife's
-  question.
-- **The scope test.** A rule or setting belongs in doclife when it checks
-  whether a document's claims about itself are true, and it needs what
-  only doclife knows: the document's type, id, place, label or history.
-  A check a general Markdown tool can make without that knowledge belongs
-  to that tool: heading levels and style to markdownlint, links to a link
-  checker such as lychee, prose to Vale.
-- **Fix what's mechanical; ask only what needs a human.** What a machine
-  can know, doclife sets: `stamp` writes `date_modified`, a backfill
-  fills dates from git
-  ([#44](https://github.com/ndomako10/doclife/issues/44)), and a new
-  document starts with correct frontmatter
-  ([#30](https://github.com/ndomako10/doclife/issues/30)). Diagnostics are
-  for judgement: whether a document is still accurate, which type it is,
-  which document a status should name. A diagnostic with a mechanical fix
-  is a sign the fix belongs in a command.
+- **doclife manages a document's lifecycle — created, changed, reviewed,
+  retired — from its frontmatter and git history, so anyone reading it
+  can trust what it says about itself.** The lifecycle is what it
+  manages; "can I trust this document?" is the question that makes it
+  matter. Is it current, has anyone checked it lately, is it what it
+  says it is, is it where it belongs, and is it still in force?
+  Documentation goes stale silently: a stale runbook looks as
+  authoritative as a current one until someone follows it. doclife makes
+  that fail as loudly as a broken test, and does the work of keeping the
+  record true, so keeping it costs people nothing.
+- **Its domain is the document's record:** what a document says about
+  itself, not its content and not the process or people around it.
+  - **Identity:** its type, id, file name and place, and its H1, the
+    title readers see.
+  - **Time:** when it was created, last changed and last reviewed.
+  - **State:** its status, whether that status is reviewed, and the
+    documents its status names (ADR-010).
+  - **Membership:** the type's index that lists it.
+- **The scope test places each request in one of three rings.**
+  - **Core: done fully, with checks and commands.** Anything about the
+    record that needs what only doclife knows: the document's type, id,
+    place, label or history.
+  - **Edge: opt-in, declared in the type's `body` table, structure
+    only.** Where the record appears in the body: the H1's form
+    (ADR-009), required headings (#31), and the starting body of a new
+    document, copied from a template (#30). A type without a `body` table
+    is never read past its frontmatter. Placeholders in a template are
+    limited to values from the record, such as its id, title and today's
+    date: a substitution, not a template language. Treating the body as
+    opaque text, as `modified-on = "body"` does, isn't reading it, and
+    reading another file a type names, such as its `index`, is the same
+    kind of opt-in.
+  - **Outside: left to other tools, which take what doclife knows from
+    its output.** Prose, style and links (Vale, markdownlint, lychee);
+    rich templating (Hygen or Plop, fed by `doclife next-id`); workflows,
+    approvals and allowed status transitions; people, owners and
+    notifications; publishing and rendering. `doclife list` (ADR-007)
+    and `review-due`'s formats
+    ([#32](https://github.com/ndomako10/doclife/issues/32)) are how they
+    get it: a scheduled job turns `review-due` into an issue, and doclife
+    never opens one itself.
+- **It never decides; it carries out what's decided.** doclife writes
+  the record, in the forms its settings declare, when a value is known
+  from git or the settings, or when a person gives the decision on the
+  command line. It never rewrites prose, and never moves a file, which
+  would break links it doesn't own. Each stage has a command:
+  - **Birth:** `new` writes the id, file name, folder, frontmatter, H1
+    and template body (#30).
+  - **Adoption:** `backfill` gives older documents their dates from git
+    ([#44](https://github.com/ndomako10/doclife/issues/44)).
+  - **Change:** `stamp` sets `date_modified` on commit
+    ([#43](https://github.com/ndomako10/doclife/issues/43)).
+  - **Review:** `review` sets `last_reviewed` once a person has checked
+    a document, and `stamp` sets it when a person moves a document into
+    a status the repo reviews.
+  - **End:** `new --supersedes` replaces a document and sets the old
+    one's status to name the new one. Any other end is a status a person
+    sets, and the repo's settings say whether it's still reviewed.
+
+  How each stage works is in ADR-010.
+
+  Diagnostics are for judgement: whether a document is still accurate,
+  which type it is, which document replaces it. A diagnostic with a
+  mechanical fix is a sign the fix belongs in a command.
+- **Hard limits.** doclife works offline, depends only on Python's
+  standard library, keeps no state but git and the files, and runs no
+  code named in `doclife.toml` (ADR-002). A request that breaks one is
+  outside, whatever ring it would otherwise be in.
 - **Never cry wolf.** A false report costs more than a missed one: once
   people switch rules off by habit, the tool stops working. Where doclife
   can't know, it skips the check and says how many it skipped, as DL304
@@ -77,56 +138,58 @@ switched off it passes everything.
   in the checks that need only its path, file name and type (#45): its
   place (DL201), its id and file name (DL501, DL507), a duplicate id
   (DL502), its H1 where its type has a `title` (DL503, DL509; ADR-009)
-  and its index (DL506). Its id also counts as
-  taken when the next free one is chosen. Checks on fields it doesn't
-  have, such as dates, labels and statuses, stay quiet behind DL101:
-  adding frontmatter is the one fix for all of them, so reporting each
-  would be noise. A document's type is worked out once, its own or its
-  place's, and every command reads that.
+  and its index (DL506). Its id also counts as taken when the next free
+  one is chosen. Checks on fields it doesn't have, such as dates, labels
+  and statuses, stay quiet behind DL101: adding frontmatter is the one
+  fix for all of them, so reporting each would be noise. A document's
+  type is worked out once, its own or its place's, and every command
+  reads that.
 - **The repo's conventions, not doclife's.** The repo says what its types
-  are, where they live, how they're numbered, what statuses mean and how
-  they're titled. doclife enforces what the repo wrote. Its own opinions
-  are limited to what it is: the fixed fields, and that dates and reviews
-  must be true (ADR-001).
-- **It reads frontmatter, file names, git and its settings. It reads a
-  body only where a type asks.** Checks on a document's body are declared
-  in the type, in a `body` table; a type without one is never read past
-  its frontmatter. DL503 moves there: it checks a type's H1 only when
-  the type declares one, so a numbered type without a `body` table is no
-  longer checked. Before 1.0 that change of default is allowed, as a
-  breaking change the changelog marks (ADR-002). The keys the table
-  holds are decided where they're needed, starting with the H1 (#42,
-  ADR-009),
-  and each passes the scope test. Treating the body as opaque text, as
-  `modified-on = "body"` does, isn't reading it. Reading another file a
-  type names, such as its `index`, is the same kind of opt-in.
-- **It writes only the fields it owns,** the date fields, and never edits
-  a body. A new document is written from what its type declares (#30).
+  are, where they live, how they're numbered and titled, what statuses
+  mean and which of them are reviewed. doclife enforces what the
+  repo wrote. Its own opinions are limited to what it is: the fixed
+  fields, and that dates and reviews must be true (ADR-001). No check on
+  a body runs by default: DL503 checks a type's H1 only when the type
+  declares a `title` (#42, ADR-009), a breaking change before 1.0
+  (ADR-002).
 - **Settings describe documents, not rules.** A key says what a document
   is or has, such as "its H1 holds its id"; the rules follow from it. No
   key names a rule code, so a rule can be renumbered or split without
   breaking a repo's settings. Switching rules off (`ignore`,
   `per-file-ignores`) is the exception, and the only place codes appear.
-- **It sits beside other tools, not over them.** It behaves as ADR-002
-  says: meaningful exit codes, output CI and editors read, quiet when all
-  is well, fast enough for every commit, offline, and no state but git
-  and the files. Other tools take what doclife knows from `doclife list`
-  (ADR-007), rather than doclife hosting their rules. No code runs from
-  `doclife.toml`.
 - **Adopting it is gradual; leaving it is free.** A repo can start with
   one folder and switch rules on over time, and documents written before
   doclife get their dates from git (#44). doclife writes only plain
   frontmatter, so a repo that stops using it loses nothing.
-- **Decay is visible, not only errors.** The checks catch untrue
-  metadata at commit time; `review-due` catches documents nobody has
+- **Decay is visible, not only errors.** The checks catch an untrue
+  record at commit time; `review-due` catches documents nobody has
   looked at, which pass every check. It is core, not an extra.
 
 ## Open questions
 
-None.
+None. How a document's state is kept, the question this ADR left open
+while it was reopened, is ADR-010's.
 
 ## Alternatives considered
 
+- **Trust alone as the purpose,** "can I trust this document?", as this
+  ADR first said. A sharp limit against becoming a prose linter, but a
+  reading-time question: it left starting and retiring documents outside
+  a tool named for their whole life. The limit stays, as the scope test's
+  "only doclife knows".
+- **Writing only the date fields,** as this ADR first said. Safe, but it
+  left people to do by hand what doclife already knew how to do, such as
+  recording a review or a supersession. In git every write is a diff a
+  person reviews and can undo; what makes a write risky is touching
+  prose or deciding for someone, and both stay ruled out.
+- **A document management system:** workflows, allowed transitions,
+  owners and notifications. It would duplicate tools built for that, need
+  state and a network, and report false problems whenever a repo
+  legitimately reopens a decision.
+- **Moving retired documents to an archive folder.** Tidy, but moving a
+  file breaks links in prose doclife doesn't own. A repo that wants an
+  archive declares it as a place, the place checks report a document in
+  the wrong one, and a person moves it.
 - **No body checks at all.** DL503 and the H1 checks would go, with #31
   and #42 left to other tools fed by `doclife list`. The smallest core,
   but some claims a document makes are in its body, such as the id in
@@ -134,46 +197,39 @@ None.
 - **Plugins:** a type names a Python module that checks its body. Fully
   open-ended, but it runs code named in `doclife.toml`, makes a plugin
   interface part of the public one before 1.0, and is more than the
-  requests so far need. A `body` table can gain such a key later without
-  breaking anything.
+  requests so far need.
 - **A general documentation linter,** checking style, links and prose
   too. Those tools exist and do it better, and each overlap is two tools
   disagreeing about one file.
-- **Built-in checks on by default,** as DL503 was before ADR-009. Convenient where
-  the convention matches, noise where it doesn't, which is the failure
-  "never cry wolf" rules out.
+- **Built-in checks on by default,** as DL503 was before ADR-009.
+  Convenient where the convention matches, noise where it doesn't, which
+  is the failure "never cry wolf" rules out.
 - **Keeping DL503's default until 1.0,** with a type that has no `body`
-  table checked as today. No repo's results change on upgrade, but the
+  table checked as before. No repo's results change on upgrade, but the
   built-in assumption stays for every release before 1.0, and changing
   it at 1.0 is the same break, only later and with more repos using it.
 
 ## Consequences
 
-- New requests are measured against the purpose and the scope test
-  before they're designed, and an ADR for one says how it passes.
-- DL503 stops running for a numbered type without a `body` table. A
+- New requests are placed in a ring before they're designed, and an ADR
+  for one says why it belongs there.
+- DL503 stopped running for a numbered type without a `body` table. A
   repo that wants its H1s checked adds one (#42); the release notes say
   how.
 - #45 is fixed as a case of "a check that can run still runs".
-- The README opens with the purpose.
-- Three questions this ADR raised are left to issues, each measured
-  against the scope test when it's designed:
-  - **Required sections**
-    ([#31](https://github.com/ndomako10/doclife/issues/31)). ADR-001 left
-    them to each repo, but a type-aware version may pass as a `body` key,
-    depending on who needs it and whether markdownlint can do it per
-    folder.
-  - **Rules switched off are invisible**
-    ([#47](https://github.com/ndomako10/doclife/issues/47)). A run that
-    ignores rules for many files looks the same as a clean one. A summary
-    of what's switched off would keep "keep decay visible" true of
-    doclife's own settings.
-  - **Fixed field names and adoption**
-    ([#48](https://github.com/ndomako10/doclife/issues/48)). A repo that
-    already writes `created:` and `updated:` must rename them before
-    doclife can check it. The fixed names stay until repos adopting
-    doclife show it's a problem.
-  If one changes a principle here, it reopens this ADR.
+- The README opens with the purpose, the lifecycle and the trust it
+  gives.
+- #30 gets its template body back, as a key in the type's `body` table,
+  with placeholders limited to the record.
+- ADR-010 settles a document's lifecycle state: which statuses are
+  reviewed, recording reviews, supersession, and expiry later.
+- Three questions this ADR raised first are left to issues, each placed
+  in a ring when it's designed: required sections (#31, edge),
+  switched-off rules made visible
+  ([#47](https://github.com/ndomako10/doclife/issues/47), core), and
+  fixed field names getting in the way of adoption
+  ([#48](https://github.com/ndomako10/doclife/issues/48), core). If one
+  changes a principle here, it reopens this ADR.
 
 ## Revisions
 
@@ -185,3 +241,13 @@ None.
 - 2026-12-04: Provisional; #45 is the first build under it.
 - 2026-12-04: the H1 checks in the `body` table are ADR-009's (#42).
 - 2026-12-04: open questions moved to #31, #47 and #48; accepted.
+- 2026-12-04: reopened: the purpose is the lifecycle, with trust as what
+  it gives; the scope test covers each stage, and the end of life is an
+  open question.
+- 2026-12-04: the record as the domain, the scope test's three rings,
+  "never decides; carries out what's decided" in place of writing only
+  the date fields, a command per stage, and the hard limits.
+- 2026-12-04: the lifecycle state moves to ADR-010: per-status review
+  replaces a way to say which statuses retire a document, and
+  `new --supersedes` replaces a `retire` command; the open question
+  closes.
