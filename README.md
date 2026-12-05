@@ -36,6 +36,8 @@ your results
 - Checks numbered documents such as Architecture Decision Records: ids,
   statuses and the index, and that a status such as `Superseded by
   ADR-007` names a document that exists.
+- Checks that an index lists each document, such as the README in each
+  folder of runbooks, and gives the line to add when one is missing.
 - Checks that a type's file names have one form, such as
   `ADR-001-retry-policy.md` or `2026-03-02-database-outage.md`, and, for
   a type that asks, that its H1 does too, such as `# SOP: Replacing a
@@ -138,6 +140,30 @@ DL510 reports a field that doesn't hold the id. With `id-in = "folder"`,
 `name` and the type's `index` use the folder's name, and each folder holds
 one document of the type. See
 [ADR-005](docs/ADRs/ADR-005-file-name-patterns-for-a-type.md).
+
+A numbered type's `index` names one file that lists every document of
+the type. A type whose documents are spread over folders can instead have
+an index file in each folder:
+
+```toml
+[types.runbook]
+folder-index = "README.md"   # needs no id
+```
+
+Each runbook must be linked from the nearest `README.md` in its folder or
+above it, and a folder's own `README.md`, when it is a runbook, from the
+nearest one above its folder. The topmost is listed by none. Only links
+count, by the path they resolve to: `[Backup](db/backup.md)`, with or
+without `./`, an `#anchor` or a title, or a reference definition such as
+`[backup]: db/backup.md`. A missing one is reported (DL506) with the line
+to add, named by the document's H1:
+
+```text
+ops/db/restore.md:1:1: DL506 not listed in ops/README.md; add: - [Restore](db/restore.md)
+```
+
+A type has `index` or `folder-index`, not both. See
+[ADR-001](docs/ADRs/ADR-001-settings-in-a-doclife-toml.md).
 
 A type's `statuses` use the same patterns, matched whole:
 `statuses = ["Draft", "Active", "Retired*"]` allows `Retired: use the
