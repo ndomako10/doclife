@@ -2,7 +2,6 @@
 type: adr
 project: doclife
 tags: [settings, body, titles, ids, rules]
-date: 2026-12-04
 date_created: 2026-12-04
 date_modified: 2026-12-04
 status: Accepted

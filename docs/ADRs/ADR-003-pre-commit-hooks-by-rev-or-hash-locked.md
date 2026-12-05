@@ -2,9 +2,8 @@
 type: adr
 project: doclife
 tags: [pre-commit, hooks, supply-chain, installation]
-date: 2026-12-01
 date_created: 2026-12-01
-date_modified: 2026-12-02
+date_modified: 2026-12-04
 status: Provisional
 ---
 

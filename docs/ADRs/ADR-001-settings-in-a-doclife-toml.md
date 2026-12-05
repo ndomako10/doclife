@@ -2,9 +2,8 @@
 type: adr
 project: doclife
 tags: [settings, configuration, toml]
-date: 2026-11-27
 date_created: 2026-11-27
-date_modified: 2026-12-03
+date_modified: 2026-12-04
 status: Accepted
 ---
 

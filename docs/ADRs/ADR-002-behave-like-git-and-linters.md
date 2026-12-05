@@ -2,7 +2,6 @@
 type: adr
 project: doclife
 tags: [cli, diagnostics, exit-codes, rule-codes, output-format]
-date: 2026-12-01
 date_created: 2026-12-01
 date_modified: 2026-12-04
 status: Accepted

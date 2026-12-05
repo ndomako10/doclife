@@ -9,8 +9,7 @@ types = ["adr"]
 [types.adr]
 id = "ADR-NNN"
 name = "ADR-NNN-*"
-required = ["project", "tags", "date", "status"]
-dates = ["date"]
+required = ["project", "tags", "status"]
 statuses = [
     "Proposed",
     "Provisional",

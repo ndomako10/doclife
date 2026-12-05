@@ -2,9 +2,8 @@
 type: adr
 project: doclife
 tags: [cli, output, json, labels, interface]
-date: 2026-12-02
 date_created: 2026-12-02
-date_modified: 2026-12-02
+date_modified: 2026-12-04
 status: Accepted
 ---
 
