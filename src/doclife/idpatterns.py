@@ -12,7 +12,6 @@ the type's id anywhere in it standing for one id.
 import re
 from collections.abc import Iterable
 from functools import cache
-from pathlib import PurePosixPath
 
 from doclife.frontmatter import parse_date
 
@@ -36,6 +35,14 @@ def compile_id(pattern: str) -> re.Pattern[str]:
     """The ids a pattern matches; ValueError unless it ends with a run of N."""
     prefix, digits = _parts(pattern)
     return re.compile(rf"(?<![\w-]){re.escape(prefix)}\d{{{digits}}}(?!\d)")
+
+
+def same_id(pattern: str, value: str, id: str) -> bool:
+    """Whether a field's value is the id. With no prefix an id is a number,
+    so 14 is 014; with one the value must be the whole id (ADR-005)."""
+    if _parts(pattern)[0]:
+        return value == id
+    return value.isascii() and value.isdigit() and int(value) == int(id)
 
 
 def next_id(pattern: str, ids: Iterable[str]) -> str:
@@ -91,9 +98,10 @@ def compile_name(name: str, id: str | None) -> re.Pattern[str]:
     return regex
 
 
-def matches_name(name: str, id: str | None, file_name: str) -> bool:
-    """Whether a file name, less its extension, has the pattern's form."""
-    return _matches(compile_name(name, id), PurePosixPath(file_name).stem)
+def matches_name(name: str, id: str | None, stem: str) -> bool:
+    """Whether a file name less its extension, or a folder's name, has the
+    pattern's form."""
+    return _matches(compile_name(name, id), stem)
 
 
 @cache

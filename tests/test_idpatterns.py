@@ -26,53 +26,47 @@ class TestNextId:
 
 class TestMatchesName:
     @pytest.mark.parametrize(
-        ("name", "id", "file_name"),
+        ("name", "id", "stem"),
         [
-            ("ADR-NNN-*", "ADR-NNN", "ADR-001-retry-policy.md"),
-            ("YYYY-MM-DD-*", None, "2026-03-02-database-outage.md"),
-            ("sop-*", None, "sop-replace-a-card.md"),
-            ("*", None, "naming-conventions.md"),
-            ("*", None, "python-3-12.md"),
-            ("*", None, "faq.md"),
-            ("ADR-NNN", "ADR-NNN", "ADR-001.md"),
+            ("ADR-NNN-*", "ADR-NNN", "ADR-001-retry-policy"),
+            ("YYYY-MM-DD-*", None, "2026-03-02-database-outage"),
+            ("sop-*", None, "sop-replace-a-card"),
+            ("*", None, "naming-conventions"),
+            ("*", None, "python-3-12"),
+            ("*", None, "faq"),
+            ("ADR-NNN", "ADR-NNN", "ADR-001"),
         ],
     )
-    def test_given_a_name_of_the_patterns_form_accepts_it(self, name, id, file_name):
-        assert matches_name(name, id, file_name)
+    def test_given_a_name_of_the_patterns_form_accepts_it(self, name, id, stem):
+        assert matches_name(name, id, stem)
 
     @pytest.mark.parametrize(
-        "file_name",
+        "stem",
         [
-            "ADR-001-Retry Policy.md",
-            "ADR-001-retry_policy.md",
-            "ADR-001-retry--policy.md",
-            "ADR-001-retry-.md",
-            "ADR-001-.md",
-            "ADR-001.md",
-            "ADR-01-retry.md",
+            "ADR-001-Retry Policy",
+            "ADR-001-retry_policy",
+            "ADR-001-retry--policy",
+            "ADR-001-retry-",
+            "ADR-001-",
+            "ADR-001",
+            "ADR-01-retry",
         ],
     )
-    def test_given_a_title_part_that_is_not_a_slug_or_missing_rejects_it(
-        self, file_name
-    ):
-        assert not matches_name("ADR-NNN-*", "ADR-NNN", file_name)
+    def test_given_a_title_part_that_is_not_a_slug_or_missing_rejects_it(self, stem):
+        assert not matches_name("ADR-NNN-*", "ADR-NNN", stem)
 
-    @pytest.mark.parametrize(
-        "file_name", ["2026-02-30-outage.md", "2026-3-2-outage.md", "outage.md"]
-    )
-    def test_given_a_date_that_is_not_a_real_yyyy_mm_dd_date_rejects_it(
-        self, file_name
-    ):
-        assert not matches_name("YYYY-MM-DD-*", None, file_name)
+    @pytest.mark.parametrize("stem", ["2026-02-30-outage", "2026-3-2-outage", "outage"])
+    def test_given_a_date_that_is_not_a_real_yyyy_mm_dd_date_rejects_it(self, stem):
+        assert not matches_name("YYYY-MM-DD-*", None, stem)
 
     def test_given_a_name_without_its_fixed_prefix_rejects_it(self):
-        assert not matches_name("sop-*", None, "replace-a-card.md")
+        assert not matches_name("sop-*", None, "replace-a-card")
 
     def test_given_a_fixed_name_rejects_anything_longer(self):
-        assert not matches_name("ADR-NNN", "ADR-NNN", "ADR-001-retry.md")
+        assert not matches_name("ADR-NNN", "ADR-NNN", "ADR-001-retry")
 
     def test_matches_the_prefix_as_written_not_as_a_pattern(self):
-        assert not matches_name("v1.0-*", None, "v1x0-notes.md")
+        assert not matches_name("v1.0-*", None, "v1x0-notes")
 
 
 class TestStatusEntry:

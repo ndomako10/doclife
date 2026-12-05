@@ -3,7 +3,7 @@
 import tomllib
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any
 
 from doclife.globs import compile_glob
@@ -19,6 +19,7 @@ from doclife.rules import select_rules
 FILE_NAME = "doclife.toml"
 # What moves date_modified (#28): any change to the file, or only to its body.
 ANY_CHANGE, BODY_CHANGE = "any", "body"
+IN_FILE, IN_FOLDER = "file", "folder"  # where a type's id is (ADR-005)
 
 
 class SettingsError(Exception):
@@ -60,10 +61,21 @@ class TypeRules:
     dates: tuple[str, ...] = ()  # a YYYY-MM-DD date whenever set
     id: str | None = None  # a pattern such as ADR-NNN that file names start with
     name: str | None = None  # the whole file name's form, such as ADR-NNN-* (ADR-005)
+    id_in: str = IN_FILE  # or IN_FOLDER: the id and name are the folder's
+    id_field: str | None = None  # a frontmatter field that holds the id
     statuses: tuple[str, ...] = ()  # the forms a status may take (ADR-006)
     status: Mapping[str, StatusRules] = field(default_factory=dict)  # by entry
     index: str | None = None  # the file listing every document of the type
     body: Body = Body()
+
+    def id_name(self, path: str) -> str | None:
+        """The name the type's id and name pattern are in (ADR-005): the
+        file name less its extension, or with id-in = "folder" the name of
+        the folder the document is in; None when it is in no folder."""
+        found = PurePosixPath(path)
+        if self.id_in == IN_FOLDER:
+            return found.parent.name or None
+        return found.stem
 
     @property
     def reviewable(self) -> bool:
@@ -125,6 +137,8 @@ _TYPE = {
     "dates": (_STRINGS, False),
     "id": (_STRING, False),
     "name": (_STRING, False),
+    "id-in": (_STRING, False),
+    "id-field": (_STRING, False),
     "statuses": (_STRINGS, False),
     "status": (_TABLE, False),
     "index": (_STRING, False),
@@ -247,6 +261,14 @@ def load_settings(path: Path) -> Settings:
         if rules.index is not None and rules.id is None:
             raise SettingsError(
                 f"{path}: 'types.{name}.index' needs an id, to know each file's entry"
+            )
+        if rules.id_field is not None and rules.id is None:
+            raise SettingsError(
+                f"{path}: 'types.{name}.id-field' needs an id, to know what it holds"
+            )
+        if rules.id_in not in (IN_FILE, IN_FOLDER):
+            raise SettingsError(
+                f"{path}: 'types.{name}.id-in' must be {IN_FILE!r} or {IN_FOLDER!r}"
             )
         try:
             if rules.id is not None:

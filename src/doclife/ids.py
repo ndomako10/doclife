@@ -11,7 +11,7 @@ import re
 from collections import defaultdict
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 
 from doclife.frontmatter import STATUS, Document, Field, first_h1
 from doclife.idpatterns import (
@@ -21,12 +21,14 @@ from doclife.idpatterns import (
     matches_title,
     missing_reference,
     next_id,
+    same_id,
     starts_with_id,
     status_entry,
 )
 from doclife.names import comparable
 from doclife.rules import (
     DUPLICATE_ID,
+    ID_FIELD_MISMATCH,
     INVALID_ID,
     INVALID_NAME,
     MISSING_REFERENCE,
@@ -37,7 +39,11 @@ from doclife.rules import (
     UNKNOWN_STATUS,
     Diagnostic,
 )
-from doclife.settings import TypeRules
+from doclife.settings import IN_FILE, TypeRules
+
+# What may follow an id in its name: the title part, more of a file's
+# name, or nothing.
+_AFTER_ID = ("-", ".", "")
 
 
 @dataclass(frozen=True)
@@ -46,6 +52,7 @@ class _Document:
     kind: str
     rules: TypeRules
     status: Field | None  # None also without frontmatter
+    id_field: Field | None  # the field the type's id-field names
     text: str
     id: str | None
 
@@ -88,12 +95,13 @@ def _check(
     indexes: Mapping[str, str],
 ) -> Iterator[Diagnostic]:
     path, rules, id = Path(document.path), document.rules, document.id
+    id_name = rules.id_name(document.path)
+    where = rules.id_in  # "file" or "folder", as the messages say it
     if rules.id and not id:
-        yield Diagnostic(
-            path, INVALID_ID, f"file name should start with an id like {rules.id}"
-        )
-    elif rules.name and not matches_name(rules.name, rules.id, path.name):
-        message = f"file name should be like {rules.name}"
+        message = f"{where} name should start with an id like {rules.id}"
+        yield Diagnostic(path, INVALID_ID, message)
+    elif rules.name and not matches_name(rules.name, rules.id, id_name or ""):
+        message = f"{where} name should be like {rules.name}"
         if rules.name.endswith(TITLE_PART):
             message += ", the title part in lowercase words joined by -"
         yield Diagnostic(path, INVALID_NAME, message)
@@ -103,6 +111,10 @@ def _check(
             yield Diagnostic(
                 path, DUPLICATE_ID, f"{id} is also the id of {', '.join(others)}"
             )
+    field = document.id_field
+    if id and field and not same_id(rules.id, field.value, id):
+        message = f"{rules.id_field} is {field.value}, not {id}, the {where}'s id"
+        yield Diagnostic(path, ID_FIELD_MISMATCH, message, field.line)
     if rules.body.title:
         yield from _check_title(path, document.text, rules, id)
 
@@ -115,8 +127,8 @@ def _check(
                 message = f"status names {named}, which no {document.kind} has"
                 yield Diagnostic(path, UNKNOWN_REFERENCE, message, status.line)
 
-    if rules.index:
-        name = re.escape(comparable(PurePosixPath(document.path).name))
+    if rules.index and id_name is not None:
+        name = re.escape(comparable(path.name if where == IN_FILE else id_name))
         listed = rf"(?<![\w.-]){name}(?![\w.-])"  # not inside a longer name
         if not re.search(listed, indexes.get(rules.index, "")):
             yield Diagnostic(path, NOT_IN_INDEX, f"not listed in {rules.index}")
@@ -166,13 +178,12 @@ def _check_status(path: Path, status: Field, rules: TypeRules) -> Iterator[Diagn
         yield Diagnostic(path, UNKNOWN_STATUS, message, status.line)
 
 
-def file_id(path: str, rules: TypeRules) -> str | None:
-    """The id a file name starts with, followed by - or the extension."""
-    if not rules.id:
-        return None
-    name = PurePosixPath(path).name
-    match = compile_id(rules.id).match(name)
-    if match and name[match.end() :][:1] in ("-", "."):
+def path_id(path: str, rules: TypeRules) -> str | None:
+    """The id the type's id name starts with: its file name less the
+    extension, or its folder's name (ADR-005), followed by -, . or nothing."""
+    name = rules.id_name(path) if rules.id else None
+    match = compile_id(rules.id).match(name) if name else None
+    if match and name[match.end() :][:1] in _AFTER_ID:
         return match.group()
     return None
 
@@ -214,6 +225,14 @@ def _numbered(
         if rules and (
             rules.id or rules.name or rules.statuses or rules.index or rules.body.title
         ):
-            status = document.fields.get(STATUS) if document.fields else None
-            id = file_id(path, rules)
-            yield _Document(path, kind, rules, status, document.text, id)
+            fields = document.fields or {}
+            id_field = fields.get(rules.id_field) if rules.id_field else None
+            yield _Document(
+                path=path,
+                kind=kind,
+                rules=rules,
+                status=fields.get(STATUS),
+                id_field=id_field,
+                text=document.text,
+                id=path_id(path, rules),
+            )

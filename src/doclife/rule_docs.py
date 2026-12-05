@@ -8,6 +8,7 @@ adds it rather than each entry.
 from doclife.rules import (
     CREATED_AFTER_MODIFIED,
     DUPLICATE_ID,
+    ID_FIELD_MISMATCH,
     INVALID_DATE,
     INVALID_ID,
     INVALID_LAST_REVIEWED,
@@ -471,7 +472,8 @@ Write the date the review actually happened.
 
 For a type with an `id`, such as `ADR-NNN`, that each file name starts with
 an id of that form, followed by `-` or the extension. Each `N` is one
-digit.
+digit. With `id-in = "folder"`, the name of the folder the document is in
+starts with the id instead, followed by `-` or nothing.
 
 ## Why
 
@@ -624,7 +626,8 @@ Name the document that replaced it, such as `Superseded by ADR-007`.
 ## What it checks
 
 For a type with an `index`, that the index file names each document of
-the type by its file name.
+the type by its file name, or by its folder's name with
+`id-in = "folder"`.
 
 ## Why
 
@@ -646,8 +649,9 @@ For a type with a `name`, such as `ADR-NNN-*` or `YYYY-MM-DD-*`, that each
 file name, less its extension, has that form. The type's id comes first,
 `YYYY-MM-DD` is a real date, `*` is the title part, and anything else is
 matched as written. The title part is lowercase letters and digits, in
-words joined by single hyphens. A file whose id is wrong is reported as
-DL501 instead.
+words joined by single hyphens. With `id-in = "folder"`, the pattern is
+for the name of the folder the document is in. A file whose id is wrong
+is reported as DL501 instead.
 
 ## Why
 
@@ -663,5 +667,30 @@ With `name = "ADR-NNN-*"`: `ADR-001-Retry Policy.md`. With
 
 Rename the file to the type's form, such as `ADR-001-retry-policy.md`,
 and update the links to it.
+""",
+    ID_FIELD_MISMATCH: """\
+## What it checks
+
+For a type with an `id-field`, that the field holds the document's id:
+the one its file name starts with, or, with `id-in = "folder"`, its
+folder's name. With a prefix, such as `KB-NNNN`, the value must be the
+whole id. With none, such as `NNN`, the id is a number and the two are
+compared as numbers, so `14` is `014`. A missing field is left to
+`required`, and a path with no valid id to DL501.
+
+## Why
+
+A field that repeats the id lets tools read it without parsing paths, but
+the two drift apart when a document is renumbered or copied.
+
+## Example
+
+With `id = "KB-NNNN"` and `id-field = "doc_id"`: `doc_id: KB-0013` in
+`KB-0012-printer-setup.md`, or `doc_id: 12`.
+
+## How to fix
+
+Set the field to the document's id, such as `doc_id: KB-0012`, or rename
+the file if the field is right.
 """,
 }

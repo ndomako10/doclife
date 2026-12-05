@@ -5,7 +5,7 @@ from dataclasses import dataclass
 
 from doclife.checks import find_place
 from doclife.frontmatter import STATUS, Document, field_value
-from doclife.ids import file_id
+from doclife.ids import path_id
 from doclife.settings import Settings
 
 
@@ -37,7 +37,7 @@ def list_documents(
         elif settings.label is not None:
             label = field_value(fields, settings.label.field)
         rules = settings.types.get(kind) if kind else None
-        doc_id = file_id(path, rules) if rules else None
+        doc_id = path_id(path, rules) if rules else None
         status = field_value(fields, STATUS)
         reviewed = rules.reviewed(status) if rules else None
         entries.append(Entry(path, kind, label, doc_id, status, reviewed))

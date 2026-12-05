@@ -10,7 +10,7 @@ import pytest
 
 from doclife.check import parse_documents
 from doclife.frontmatter import Document
-from doclife.ids import check_ids, index_files, needs_every_document
+from doclife.ids import check_ids, index_files, needs_every_document, path_id
 from doclife.settings import Body, Settings, TypeRules
 
 FOLDER = "docs/ADRs/"
@@ -429,3 +429,132 @@ class TestNames:
 
     def test_given_a_type_with_only_a_name_checks_each_document_alone(self):
         assert not needs_every_document({"record": TypeRules(name="YYYY-MM-DD-*")})
+
+
+PLANS = "plans/"
+PLAN_INDEX = "plans/README.md"
+IN_FOLDERS = {
+    "plan": TypeRules(
+        id="NNN", id_in="folder", name="NNN-*", index=PLAN_INDEX, id_field="plan"
+    )
+}
+
+
+def plan(folder: str, *fields: str, file: str = "README.md") -> tuple[str, str]:
+    """A plan, `file` in `PLANS + folder`, with these frontmatter lines."""
+    lines = "".join(f"{line}\n" for line in ("type: plan", *fields))
+    return f"{PLANS}{folder}/{file}", f"---\n{lines}---\n\n# Plan\n"
+
+
+def check_plans(*documents: tuple[str, str], index: str | None = None):
+    if index is None:
+        index = "".join(
+            f"- [Plan]({path.removeprefix(PLANS)})\n" for path, _ in documents
+        )
+    found = parse_documents(dict(documents), Settings(types=IN_FOLDERS))
+    return check_ids(found, IN_FOLDERS, {PLAN_INDEX: index})
+
+
+class TestIdsInFolders:
+    """A type whose id is in its folder's name (#29, ADR-005)."""
+
+    def test_given_folders_named_with_ids_reports_nothing(self):
+        assert check_plans(plan("014-new-network"), plan("015-backups")) == []
+
+    def test_reads_the_id_from_the_folder_not_the_file(self):
+        rules = IN_FOLDERS["plan"]
+
+        assert path_id("plans/014-new-network/README.md", rules) == "014"
+        assert path_id("plans/new-network/014-notes.md", rules) is None
+
+    def test_given_a_folder_name_with_no_id_reports_it(self):
+        [diagnostic] = check_plans(plan("new-network"))
+
+        assert diagnostic.rule.code == "DL501"
+        assert diagnostic.path == Path("plans/new-network/README.md")
+        assert diagnostic.message == "folder name should start with an id like NNN"
+
+    def test_given_a_document_in_no_folder_reports_it(self):
+        found = parse_documents(
+            {"README.md": "---\ntype: plan\nplan: 1\n---\n"},
+            Settings(types=IN_FOLDERS),
+        )
+
+        assert codes(check_ids(found, IN_FOLDERS, {PLAN_INDEX: "README.md"})) == [
+            "DL501"
+        ]
+
+    def test_given_a_folder_name_not_of_the_types_form_reports_it(self):
+        [diagnostic] = check_plans(plan("014-New Network"))
+
+        assert diagnostic.rule.code == "DL507"
+        assert diagnostic.message == (
+            "folder name should be like NNN-*, the title part in lowercase"
+            " words joined by -"
+        )
+
+    def test_given_two_folders_with_one_id_reports_both(self):
+        diagnostics = check_plans(plan("014-new-network"), plan("014-backups"))
+
+        assert codes(diagnostics) == ["DL502", "DL502"]
+
+    def test_given_an_index_listing_the_folder_finds_it(self):
+        index = "- [New network](014-new-network/)\n"
+
+        assert check_plans(plan("014-new-network"), index=index) == []
+
+    def test_given_an_index_listing_only_another_folder_reports_it(self):
+        index = "- [Backups](015-backups/README.md)\n"
+
+        [diagnostic] = check_plans(plan("014-new-network"), index=index)
+
+        assert diagnostic.rule.code == "DL506"
+
+
+def kb(name: str, *fields: str) -> tuple[str, str]:
+    lines = "".join(f"{line}\n" for line in ("type: kb", *fields))
+    return f"kb/{name}", f"---\n{lines}---\n\n# Printer setup\n"
+
+
+ID_FIELDS = {"kb": TypeRules(id="KB-NNNN", id_field="doc_id")}
+
+
+def check_kb(*documents: tuple[str, str]):
+    found = parse_documents(dict(documents), Settings(types=ID_FIELDS))
+    return check_ids(found, ID_FIELDS, {})
+
+
+class TestIdFields:
+    """A frontmatter field that must hold the document's id (#29, ADR-005)."""
+
+    def test_given_a_field_holding_the_files_id_reports_nothing(self):
+        assert check_kb(kb("KB-0012-printer.md", "doc_id: KB-0012")) == []
+
+    def test_given_a_field_holding_another_id_reports_it_at_the_field(self):
+        [diagnostic] = check_kb(kb("KB-0012-printer.md", "doc_id: KB-0013"))
+
+        assert diagnostic.rule.code == "DL510"
+        assert diagnostic.rule.name == "id-field-mismatch"
+        assert diagnostic.path == Path("kb/KB-0012-printer.md")
+        assert diagnostic.line == 3
+        assert diagnostic.message == "doc_id is KB-0013, not KB-0012, the file's id"
+
+    def test_given_an_id_with_a_prefix_needs_the_whole_id(self):
+        assert codes(check_kb(kb("KB-0012-printer.md", "doc_id: 12"))) == ["DL510"]
+
+    def test_given_no_field_leaves_it_to_required(self):
+        assert check_kb(kb("KB-0012-printer.md")) == []
+
+    def test_given_a_file_with_no_valid_id_reports_only_the_id(self):
+        assert codes(check_kb(kb("printer.md", "doc_id: KB-0012"))) == ["DL501"]
+
+    @pytest.mark.parametrize("value", ["14", "014", "0014"])
+    def test_given_an_id_with_no_prefix_compares_numbers(self, value):
+        assert check_plans(plan("014-new-network", f"plan: {value}")) == []
+
+    @pytest.mark.parametrize("value", ["15", "fourteen", "-14", ""])
+    def test_given_an_id_with_no_prefix_reports_another_value(self, value):
+        [diagnostic] = check_plans(plan("014-new-network", f"plan: {value}"))
+
+        assert diagnostic.rule.code == "DL510"
+        assert diagnostic.message == f"plan is {value}, not 014, the folder's id"

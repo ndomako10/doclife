@@ -445,6 +445,49 @@ class TestIgnores:
             load_settings(write_settings(tmp_path, text))
 
 
+class TestIdLocation:
+    """Where a type's id is: in the file name or the folder's (#29, ADR-005)."""
+
+    def test_given_no_id_in_reads_the_id_from_the_file_name(self, tmp_path):
+        text = '[types.adr]\nid = "ADR-NNN"\n'
+
+        assert (
+            load_settings(write_settings(tmp_path, text)).types["adr"].id_in == "file"
+        )
+
+    def test_given_id_in_folder_reads_it(self, tmp_path):
+        text = '[types.plan]\nid = "NNN"\nid-in = "folder"\n'
+
+        rules = load_settings(write_settings(tmp_path, text)).types["plan"]
+
+        assert rules.id_in == "folder"
+
+    def test_given_any_other_id_in_names_the_key_and_the_choices(self, tmp_path):
+        text = '[types.plan]\nid = "NNN"\nid-in = "path"\n'
+
+        with pytest.raises(
+            SettingsError, match=r"'types.plan.id-in' must be 'file' or 'folder'"
+        ):
+            load_settings(write_settings(tmp_path, text))
+
+
+class TestIdField:
+    """A frontmatter field that holds the document's id (#29, ADR-005)."""
+
+    def test_given_an_id_field_reads_it(self, tmp_path):
+        text = '[types.kb]\nid = "KB-NNNN"\nid-field = "doc_id"\n'
+
+        rules = load_settings(write_settings(tmp_path, text)).types["kb"]
+
+        assert rules.id_field == "doc_id"
+
+    def test_given_an_id_field_for_a_type_with_no_id_names_the_key(self, tmp_path):
+        text = '[types.kb]\nid-field = "doc_id"\n'
+
+        with pytest.raises(SettingsError, match="'types.kb.id-field' needs an id"):
+            load_settings(write_settings(tmp_path, text))
+
+
 class TestModifiedOn:
     """What moves date_modified, for the whole repo (#28)."""
 

@@ -33,7 +33,7 @@ from doclife.git import (
     tracked_files,
     working_tree_files,
 )
-from doclife.ids import file_id, index_files, needs_every_document, next_free_id
+from doclife.ids import index_files, needs_every_document, next_free_id, path_id
 from doclife.listing import list_documents
 from doclife.modified import last_body_change
 from doclife.names import comparable
@@ -188,7 +188,7 @@ def _next_id(kind: str, settings: Settings, root: Path) -> int:
         raise _Failure(f"type {kind!r} has no id")
 
     def numbered(paths: Iterable[str]) -> list[str]:
-        return [p for p in paths if is_document(p, settings) and file_id(p, rules)]
+        return [p for p in paths if is_document(p, settings) and path_id(p, rules)]
 
     listed = working_tree_files(root)
     here = parse_documents(_documents(root, settings, numbered(listed)), settings)

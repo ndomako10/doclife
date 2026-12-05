@@ -51,6 +51,7 @@ NOT_IN_INDEX = Rule("DL506", "not-in-index")
 INVALID_NAME = Rule("DL507", "invalid-name")
 MISSING_REFERENCE = Rule("DL508", "missing-reference")
 TITLE_MISMATCH = Rule("DL509", "title-mismatch")
+ID_FIELD_MISMATCH = Rule("DL510", "id-field-mismatch")
 
 RULES = (
     NO_FRONTMATTER,
@@ -78,6 +79,7 @@ RULES = (
     INVALID_NAME,
     MISSING_REFERENCE,
     TITLE_MISMATCH,
+    ID_FIELD_MISMATCH,
 )
 
 GROUP = re.compile(r"DL\d")  # DL4: every DL4xx rule
