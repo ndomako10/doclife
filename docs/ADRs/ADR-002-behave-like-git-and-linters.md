@@ -178,6 +178,18 @@ where each kind of output goes, below.
   escapes `%`, line breaks and, in the path,
   `:` and `,` as workflow commands require. The count of problems stays on
   stderr in every format, so stdout is only the diagnostics.
+  `review-due` takes `--output-format text` (default), `json` and
+  `markdown` (#32). json is a list of objects with `path`,
+  `last_reviewed` (a date, or null), `days` since it (or null) and
+  `reason`: `never` when it has no review date, `overdue` when its review
+  is older than the period, and later `expired` (ADR-010). Each document
+  is listed once, with its most urgent reason, so a tool never has to
+  work it out. markdown is a checklist line per document,
+  `- [ ] [path](path) (last reviewed: 2025-03-02)` or `(never reviewed)`,
+  for a scheduled job to put in an issue. Its paths are from the repo's
+  top folder, as github's are, since a link in an issue is read from
+  there; the link text escapes `[`, `]` and `\`, and the link
+  percent-encodes what a URL can't hold, such as spaces.
   Diagnostics and reports go to stdout; a summary line and doclife's own
   errors go to stderr. Both are UTF-8 on every platform, whatever the
   locale, so paths read the same in a terminal, a pipe or a CI log.
@@ -278,3 +290,5 @@ None.
 - 2026-12-05: reopened to Provisional for #44: `doclife backfill` adds
   the date fields a document is missing, from git history, with `--diff`
   to show what it would add.
+- 2026-12-05: `review-due` gains json and markdown output, with a
+  `reason` for each document (#32).
