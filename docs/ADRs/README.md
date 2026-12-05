@@ -11,4 +11,4 @@ Why doclife is built the way it is.
 | [ADR-005](ADR-005-file-name-patterns-for-a-type.md) | File-Name Patterns for a Type | Provisional |
 | [ADR-006](ADR-006-references-between-documents-by-id.md) | References Between Documents by Id | Provisional |
 | [ADR-007](ADR-007-doclife-list-for-other-tools.md) | `doclife list`, What doclife Knows, for Other Tools | Accepted |
-| [ADR-008](ADR-008-what-doclife-is-for-and-how-it-behaves.md) | What doclife Is For, and How It Behaves | Proposed |
+| [ADR-008](ADR-008-what-doclife-is-for-and-how-it-behaves.md) | What doclife Is For, and How It Behaves | Provisional |

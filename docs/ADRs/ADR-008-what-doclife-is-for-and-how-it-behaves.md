@@ -5,13 +5,13 @@ tags: [purpose, scope, behaviour, rules, settings]
 date: 2026-12-03
 date_created: 2026-12-03
 date_modified: 2026-12-04
-status: Proposed
+status: Provisional
 ---
 
 # ADR-008: What doclife Is For, and How It Behaves
 
 ## Status
-Proposed
+Provisional
 
 ## Context
 
@@ -73,8 +73,15 @@ switched off it passes everything.
   can't know, it skips the check and says how many it skipped, as DL304
   does in a shallow clone (ADR-002). A check that can run still runs: a
   document without frontmatter keeps the type its place supplies, as
-  `doclife list` already gives it (ADR-007), so it stays in the checks
-  that need only its type and file name (#45).
+  ADR-001 says and `doclife list` already gives it (ADR-007), so it stays
+  in the checks that need only its path, file name and type (#45): its
+  place (DL201), its id and file name (DL501, DL507), a duplicate id
+  (DL502), its H1 (DL503) and its index (DL506). Its id also counts as
+  taken when the next free one is chosen. Checks on fields it doesn't
+  have, such as dates, labels and statuses, stay quiet behind DL101:
+  adding frontmatter is the one fix for all of them, so reporting each
+  would be noise. A document's type is worked out once, its own or its
+  place's, and every command reads that.
 - **The repo's conventions, not doclife's.** The repo says what its types
   are, where they live, how they're numbered, what statuses mean and how
   they're titled. doclife enforces what the repo wrote. Its own opinions
@@ -164,3 +171,6 @@ switched off it passes everything.
 - 2026-12-03: written.
 - 2026-12-03: DL503 stops running by default, as a breaking change
   before 1.0 (ADR-002); keeping it until 1.0 is turned down.
+- 2026-12-04: for #45, which checks run without frontmatter, and the
+  type worked out once for every command.
+- 2026-12-04: Provisional; #45 is the first build under it.
