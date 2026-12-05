@@ -5,13 +5,15 @@ type and its created, modified and last-reviewed dates. A pre-commit hook
 stamps the modified date, a checker enforces the rest, and a report lists
 documents due for review.
 
-It answers one question: **can I trust this document?** Is it current,
-has anyone checked it lately, is it what it says it is, and is it where
-it belongs? Stale documentation looks as authoritative as current
-documentation until someone follows it; doclife makes it fail as loudly
-as a broken test. It fixes what a machine can know, such as dates, asks
-people only what needs judgement, and leaves style, links and prose to
-the tools built for them. [ADR-008](docs/ADRs/ADR-008-what-doclife-is-for-and-how-it-behaves.md)
+doclife manages a document's lifecycle (created, changed, reviewed,
+retired) from its frontmatter and git history, so anyone reading it can
+trust what it says about itself: **can I trust this document?** Is it
+current, has anyone checked it lately, is it what it says it is, and is
+it where it belongs? Stale documentation looks as authoritative as
+current documentation until someone follows it; doclife makes it fail as
+loudly as a broken test. It fixes what a machine can know, such as
+dates, asks people only what needs judgement, and leaves style, links
+and prose to the tools built for them. [ADR-008](docs/ADRs/ADR-008-what-doclife-is-for-and-how-it-behaves.md)
 says what follows from that.
 
 **Status: alpha.** Until 1.0, new versions mostly add to the settings and
