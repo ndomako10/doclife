@@ -4,13 +4,13 @@ project: doclife
 tags: [settings, configuration, toml]
 date_created: 2026-11-27
 date_modified: 2026-12-05
-status: Accepted
+status: Provisional
 ---
 
 # ADR-001: Each Repo's Rules in a `doclife.toml`
 
 ## Status
-Accepted (2026-12-05)
+Provisional (reopened for #49; first accepted 2026-12-03)
 
 ## Context
 
@@ -95,16 +95,22 @@ with `tomllib` from the standard library.
   and `per-file-ignores` take rule codes, names and groups (ADR-002); one
   that names no rule is an error, as an unknown key is, since a typo would
   otherwise leave the rule on without anyone noticing.
-- **A reviewed type needs a review period.** A type with `review = true`
-  and no `review-after-days` is an error, as is a period below one day.
+- **Review is by type, and by status within it** (ADR-010). A type's
+  `review` is the default; a `[types.X.status."ENTRY"]` table sets
+  `review` for the documents whose status belongs to that `statuses`
+  entry, and must name one exactly. A type can set its own
+  `review-after-days`, over the repo's. A type with a reviewed status and
+  no period, its own or the repo's, is an error, as is a period below
+  one day.
 - **No rule names a type.** ADRs are one repo's numbered type; RFCs,
   incident records and runbooks are others. A type sets `id`, a prefix and
   a run of `N`, one per digit (`ADR-NNN`, `RFC-NNNN`): file names start
   with the id, ids are unique within the type, and the H1 has the form
   the type's `title` gives, if it has one (ADR-009). `statuses` lists
   the forms a `status` may take, each matched whole, with `*` at the end
-  for any text (ADR-006), and an id named in a status must exist. `index` names a file that lists every
-  document of the type, and needs an `id`.
+  for any text (ADR-006), and an id named in a status must exist.
+  `index` names a file that lists every document of the type, and needs
+  an `id`.
 - **`modified-on` says what moves `date_modified`,** for the whole repo
   ([#28](https://github.com/ndomako10/doclife/issues/28)). `"any"`, the
   default, is how doclife has always worked: any change to the file.
@@ -119,7 +125,8 @@ with `tomllib` from the standard library.
     leaves the file alone when they match. A new file always counts as
     changed. `HEAD`, not the staged copy: in the pre-commit hook the
     working copy is what's staged, and a body edit already staged must
-    still count.
+    still count. A change that makes a document reviewed still sets
+    `last_reviewed` (ADR-010).
   - **DL304** looks further back only for a document whose
     `date_modified` is older than its last commit, the one it would flag
     under `"any"`. It then takes the date of the newest commit that
@@ -157,12 +164,17 @@ label = "internal"
 
 [types.policy]
 review = true
+review-after-days = 180           # over the repo's 365
+statuses = ["Draft", "Active", "Retired*"]
+
+[types.policy.status.Draft]       # names a statuses entry exactly
+review = false
 
 [types.adr]
 required = ["date"]
 dates = ["date"]                  # a YYYY-MM-DD date whenever set
 id = "ADR-NNN"                    # file names start with it, such as ADR-001-retry.md
-statuses = ["Proposed", "Provisional", "Accepted", "Rejected", "Deprecated", "Superseded by"]
+statuses = ["Proposed", "Accepted", "Rejected", "Superseded by ADR-NNN*"]
 index = "docs/ADRs/README.md"     # lists every ADR
 
 [per-file-ignores]
@@ -273,3 +285,5 @@ None.
   `statuses` entry whole, with `*` for any text after it (ADR-006). The
   H1 line follows ADR-009.
 - 2026-12-05: accepted again.
+- 2026-12-05: reopened to Provisional for #49: a type's `status` tables
+  and its own `review-after-days` (ADR-010).

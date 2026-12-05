@@ -3,14 +3,14 @@ type: adr
 project: doclife
 tags: [cli, diagnostics, exit-codes, rule-codes, output-format]
 date_created: 2026-12-01
-date_modified: 2026-12-04
-status: Accepted
+date_modified: 2026-12-05
+status: Provisional
 ---
 
 # ADR-002: Behave Like Git and Linters on the Command Line
 
 ## Status
-Accepted (2026-12-04)
+Provisional (reopened for #49; first accepted 2026-12-04)
 
 ## Context
 
@@ -52,9 +52,10 @@ where each kind of output goes, below.
 ## Decision
 
 - **Subcommands, as git has.** `doclife check [PATH...]` reports problems.
-  `doclife stamp PATH...` sets `date_modified` in the documents named, and
-  needs at least one: it rewrites files, so it touches only what it's
-  told to, and pre-commit always passes the staged files. `doclife review-due` lists
+  `doclife stamp PATH...` sets `date_modified` in the documents named,
+  and `last_reviewed` in each one a change makes reviewed (ADR-010). It
+  needs at least one path: it rewrites files, so it touches only what
+  it's told to, and pre-commit always passes the staged files. `doclife review-due` lists
   documents due for review. `doclife rule CODE|NAME` explains a rule, as
   `ruff rule` does: a Markdown page saying what the rule checks, why, an
   example, how to fix it and how to switch it off. It reads no settings,
@@ -233,3 +234,5 @@ None.
   change when the design calls for it, as a breaking commit the changelog
   marks (ADR-008).
 - 2026-12-04: accepted.
+- 2026-12-05: reopened to Provisional for #49: `stamp` also sets
+  `last_reviewed` when a document becomes reviewable (ADR-010).

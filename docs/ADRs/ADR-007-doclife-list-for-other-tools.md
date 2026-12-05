@@ -3,14 +3,14 @@ type: adr
 project: doclife
 tags: [cli, output, json, labels, interface]
 date_created: 2026-12-02
-date_modified: 2026-12-04
-status: Accepted
+date_modified: 2026-12-05
+status: Provisional
 ---
 
 # ADR-007: `doclife list`, What doclife Knows, for Other Tools
 
 ## Status
-Accepted (2026-12-02)
+Provisional (reopened for #49; first accepted 2026-12-02)
 
 ## Context
 
@@ -46,7 +46,11 @@ to it here.
   - `path`: from the current folder, as `check` shows it;
   - `type`: the document's own, or the one its place supplies;
   - `label`: the place's, or else the document's own field;
-  - `id`: from the file name, for a type with an `id`.
+  - `id`: from the file name, for a type with an `id`;
+  - `status`: as the document writes it;
+  - `reviewed`: whether the document is reviewed, from its type and
+    status (ADR-010), or `null` with no known type or a status that
+    matches no entry.
 
   A value that isn't set gives `null`. A document with no frontmatter
   still gets what its place supplies, a type and a label: a page in a
@@ -61,9 +65,10 @@ to it here.
     "labels": ["public", "internal"],
     "documents": [
       {"path": "docs/ADRs/ADR-001-retry.md", "type": "adr",
-       "label": "public", "id": "ADR-001"},
+       "label": "public", "id": "ADR-001", "status": "Accepted",
+       "reviewed": false},
       {"path": "docs/runbooks/restore.md", "type": "runbook",
-       "label": "internal", "id": null}
+       "label": "internal", "id": null, "status": null, "reviewed": true}
     ]
   }
   ```
@@ -72,9 +77,11 @@ to it here.
   `[label]` table. New top-level keys or entry fields can be added later
   without breaking a consumer; renaming or removing one is a major version
   after 1.0 (ADR-002).
-- **text is one line per document, tab-separated:** path, type, label and
-  id, with `-` for a value that isn't set and no header line. It reads in a
-  terminal and works with `cut`, `awk` and `grep`.
+- **text is one line per document, tab-separated:** path, type, label,
+  id, status and reviewed (`yes` or `no`), with `-` for a value that isn't
+  set and no header line. It reads in a terminal and works with `cut`,
+  `awk` and `grep`. New columns go at the end; before 1.0 that's still a
+  breaking change, for a script that counts the columns.
 
 ## Open questions
 
@@ -112,3 +119,5 @@ None.
   object with the label order, and tab-separated text.
 - 2026-12-02: provisional, with the command built; Consequences now says
   which resolution `check` and `list` share.
+- 2026-12-05: reopened to Provisional for #49: each entry gains `status`
+  and `reviewed` (ADR-010).

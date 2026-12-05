@@ -4,13 +4,13 @@ project: doclife
 tags: [lifecycle, review, statuses, supersession, settings]
 date_created: 2026-12-04
 date_modified: 2026-12-05
-status: Proposed
+status: Provisional
 ---
 
 # ADR-010: A Document's Lifecycle State
 
 ## Status
-Proposed
+Provisional
 
 ## Context
 
@@ -75,6 +75,9 @@ it's no longer in force.
   doclife builds in no status. "Deprecated" is reviewed here because the
   repo didn't switch it off, not because doclife knows what it means.
 - **Only two layers: type and status.** The status overrides the type.
+  The table is `status`, singular, beside the `statuses` list it
+  refines: `[types.runbook.status.Draft]` reads as "a runbook's status
+  Draft", which the README's examples bear out (#49).
   Place and repo layers are left out: a type mostly lives in one folder,
   so a place layer says the same as the type, and a repo-wide switch
   hides which documents are reviewed. Either can be added if a repo needs
@@ -84,14 +87,26 @@ it's no longer in force.
   belongs to the entry it matches whole, or, when it matches several,
   to the one with the most fixed text (ADR-006, #53). A key that names
   no entry is a settings error, so a typo can't switch review back on
-  unnoticed.
+  unnoticed. Each status table sets `review`, for now: it's the table's
+  only key, and an empty table says nothing.
 - **A type can set its own review period.** `review-after-days` on a
   type overrides the repo's, so policies can be yearly and runbooks
-  quarterly.
+  quarterly. Any type with a reviewed status needs a period, its own or
+  the repo's, of at least one day.
 - **One answer to "is this document reviewed?"** One function works it
-  out from the type and the status. Every command asks it: `check`
-  (whether `last_reviewed` is required), `review-due`, `stamp`,
-  `backfill`, `new`, `review` and `list`.
+  out from the type and the status: yes, no, or can't tell. Every
+  command asks it: `check` (whether `last_reviewed` is required),
+  `review-due`, `stamp`, `backfill`, `new`, `review` and `list`.
+  - A document with no status, or a type with no `statuses`, takes the
+    type's `review`.
+  - A status that matches no entry can't be told. Nothing is required of
+    the document, it isn't listed as due, and becoming reviewable doesn't
+    fire. DL504 is the one report: guessing would add a second report of
+    the same mistake, or hide it.
+- **`list` shows the answer,** so a tool needn't work it out again
+  (ADR-007): each entry gains `status`, as written, and `reviewed`,
+  `true`, `false` or `null` when doclife can't tell. Text adds them as
+  two more columns, with `yes`, `no` or `-`.
 - **Becoming reviewable is a review.** Moving a document into a status
   the repo reviews is someone vouching for it, as approving a policy
   is its review. So when a commit moves a document from a status that
@@ -108,6 +123,11 @@ it's no longer in force.
     as after a status is renamed, doclife can't tell, and does nothing.
   - When the same change sets `last_reviewed` itself, the person's value
     stays.
+  - `stamp` compares the document with its text at HEAD. A new file
+    gets `last_reviewed` only when it has none.
+  - With `modified-on = "body"`, a status change still sets
+    `last_reviewed`, although it leaves `date_modified` alone: a status
+    lives in the frontmatter, and a review isn't a change to the body.
 
   doclife doesn't approve anything. It records the result of a status a
   person set: no sign-off, no reviewer, no allowed transitions.
@@ -152,10 +172,6 @@ it's no longer in force.
 
 ## Open questions
 
-- **The `status` table's name.** `[types.X.status.NAME]` sits beside
-  `statuses`, the list it refines, and the two names are close. Settled
-  by the per-status review issue's tests and README text: if examples
-  read clearly, it stays.
 - **What `review` prints, and whether it takes `--output-format`.**
   Settled in the `review` issue.
 - **The option that picks the status `--supersedes` writes** when a
@@ -223,3 +239,9 @@ it's no longer in force.
   retirement.
 - 2026-12-05: a status belongs to the entry it matches whole, the one
   with the most fixed text when several match (#53).
+- 2026-12-05: Provisional, as #49 starts: a status that matches no
+  entry can't be told, `list` gains `status` and `reviewed`, each
+  status table sets `review`, and activation runs whatever
+  `modified-on` says.
+- 2026-12-05: the table stays `status`: the README's examples read
+  clearly (#49).
