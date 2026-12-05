@@ -193,6 +193,47 @@ class TestPlaceRules:
             load_settings(write_settings(tmp_path, text))
 
 
+class TestPlaceFields:
+    """A place fixing a field's value (#54)."""
+
+    def test_given_fields_on_a_place_reads_them(self, tmp_path):
+        text = (
+            '[[places]]\npath = "assets/**"\ntypes = ["asset"]\n'
+            'fields = { kind = "server" }\n'
+        )
+
+        settings = load_settings(write_settings(tmp_path, text))
+
+        assert settings.places[0].fields == {"kind": "server"}
+
+    @pytest.mark.parametrize(
+        ("fields", "message"),
+        [
+            ("{ kind = 1 }", "'places[0].fields' must be a table of field names"),
+            ("{}", "'places[0].fields' must be a table of field names"),
+            (
+                '{ type = "asset" }',
+                "'places[0].fields.type' is set by 'places[0].types'",
+            ),
+            (
+                '{ classification = "public" }',
+                (
+                    "'places[0].fields.classification' is the label's field;"
+                    " use 'places[0].label'"
+                ),
+            ),
+        ],
+    )
+    def test_given_a_field_it_cannot_fix_names_the_key(self, tmp_path, fields, message):
+        text = (
+            '[label]\nfield = "classification"\nvalues = ["public"]\n'
+            f'[[places]]\npath = "assets/**"\ntypes = ["asset"]\nfields = {fields}\n'
+        )
+
+        with pytest.raises(SettingsError, match=re.escape(message)):
+            load_settings(write_settings(tmp_path, text))
+
+
 class TestDateFields:
     def test_given_dates_for_a_type_reads_them(self, tmp_path):
         text = '[types.adr]\nrequired = ["date"]\ndates = ["date"]\n'

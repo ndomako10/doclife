@@ -35,6 +35,7 @@ TYPE_NOT_ALLOWED = Rule("DL202", "type-not-allowed")
 MISSING_LABEL = Rule("DL203", "missing-label")
 UNKNOWN_LABEL = Rule("DL204", "unknown-label")
 LABEL_SET_BY_PLACE = Rule("DL205", "label-set-by-place")
+PLACE_VALUE_MISMATCH = Rule("DL206", "place-value-mismatch")
 MISSING_DATE = Rule("DL301", "missing-date")
 INVALID_DATE = Rule("DL302", "invalid-date")
 CREATED_AFTER_MODIFIED = Rule("DL303", "created-after-modified")
@@ -63,6 +64,7 @@ RULES = (
     MISSING_LABEL,
     UNKNOWN_LABEL,
     LABEL_SET_BY_PLACE,
+    PLACE_VALUE_MISMATCH,
     MISSING_DATE,
     INVALID_DATE,
     CREATED_AFTER_MODIFIED,

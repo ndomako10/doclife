@@ -37,6 +37,8 @@ class Place:
     path: str
     types: tuple[str, ...]
     label: str | None = None  # None: each document sets its own
+    # a field's value each document here must write, by field (#54)
+    fields: Mapping[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -136,6 +138,7 @@ _STRINGS = "a list of strings"
 _INTEGER = "an integer"
 _BOOLEAN = "true or false"
 _TABLE = "a table"
+_FIELD_VALUES = "a table of field names and string values"  # at least one
 
 _TOP = {
     "include": (_STRINGS, True),
@@ -145,7 +148,12 @@ _TOP = {
     "ignore": (_STRINGS, False),
 }
 _LABEL = {"field": (_STRING, True), "values": (_STRINGS, True)}
-_PLACE = {"path": (_STRING, True), "types": (_STRINGS, True), "label": (_STRING, False)}
+_PLACE = {
+    "path": (_STRING, True),
+    "types": (_STRINGS, True),
+    "label": (_STRING, False),
+    "fields": (_FIELD_VALUES, False),
+}
 _TYPE = {
     "review": (_BOOLEAN, False),
     "review-after-days": (_INTEGER, False),
@@ -262,7 +270,17 @@ def load_settings(path: Path) -> Settings:
             raise SettingsError(f"{path}: {key!r}: {error}") from error
 
     for index, place in enumerate(settings.places):
-        key = f"places[{index}].label"
+        where = f"places[{index}]"
+        if "type" in place.fields:
+            raise SettingsError(
+                f"{path}: '{where}.fields.type' is set by '{where}.types'"
+            )
+        if settings.label and settings.label.field in place.fields:
+            raise SettingsError(
+                f"{path}: '{where}.fields.{settings.label.field}' is the label's"
+                f" field; use '{where}.label'"
+            )
+        key = f"{where}.label"
         if place.label is None:
             continue
         if settings.label is None:
@@ -380,6 +398,12 @@ def _is_kind(value: Any, kind: str) -> bool:
         return isinstance(value, int) and not isinstance(value, bool)
     if kind == _TABLE:
         return isinstance(value, dict)
+    if kind == _FIELD_VALUES:
+        return (
+            isinstance(value, dict)
+            and bool(value)
+            and all(isinstance(item, str) for item in value.values())
+        )
     return isinstance(value, bool)
 
 

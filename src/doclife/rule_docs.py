@@ -24,6 +24,7 @@ from doclife.rules import (
     NO_FRONTMATTER,
     NO_PLACE,
     NOT_IN_INDEX,
+    PLACE_VALUE_MISMATCH,
     REVIEWED_IN_FUTURE,
     TITLE_ID_MISMATCH,
     TITLE_MISMATCH,
@@ -293,6 +294,29 @@ With `label = "internal"` on the place for `*.md`, a document at
 
 Remove the field from the document. If documents in that place need
 labels of their own, remove `label` from the place instead.
+""",
+    PLACE_VALUE_MISMATCH: """\
+## What it checks
+
+That a field a place fixes, with `fields = { kind = "server" }`, holds
+that value in each document under the place. A document without the
+field is left to the type's `required` fields (DL102).
+
+## Why
+
+The folder a document is in already says the value. When the folder and
+the field disagree, one of them is wrong, and tools that read the field
+see a different answer from people browsing the folders.
+
+## Example
+
+With `fields = { kind = "server" }` on the place for
+`assets/servers/**`, a document there with `kind: printer`.
+
+## How to fix
+
+Correct the field, or move the document to the folder its value belongs
+in.
 """,
     MISSING_DATE: """\
 ## What it checks

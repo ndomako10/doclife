@@ -109,3 +109,36 @@ class TestPlaceLabels:
         settings = Settings(places=(Place(path="**", types=("adr",)),))
 
         assert check("a.md", "type: adr", "classification: x", settings=settings) == []
+
+
+ASSETS = Settings(
+    places=(
+        Place(path="assets/servers/**", types=("asset",), fields={"kind": "server"}),
+    ),
+)
+
+
+class TestPlaceFields:
+    """A field whose value the place fixes (#54)."""
+
+    def test_given_the_value_the_place_fixes_reports_nothing(self):
+        found = check(
+            "assets/servers/db1.md", "type: asset", "kind: server", settings=ASSETS
+        )
+
+        assert found == []
+
+    def test_given_another_value_reports_it_at_the_fields_line(self):
+        [diagnostic] = check(
+            "assets/servers/db1.md", "type: asset", "kind: printer", settings=ASSETS
+        )
+
+        assert diagnostic.rule.code == "DL206"
+        assert diagnostic.rule.name == "place-value-mismatch"
+        assert diagnostic.message == (
+            "kind is printer, but assets/servers/** sets server"
+        )
+        assert diagnostic.line == 3
+
+    def test_given_no_such_field_leaves_it_to_the_required_fields(self):
+        assert check("assets/servers/db1.md", "type: asset", settings=ASSETS) == []

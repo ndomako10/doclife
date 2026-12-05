@@ -28,6 +28,7 @@ from doclife.rules import (
     MODIFIED_BEFORE_COMMIT,
     NO_FRONTMATTER,
     NO_PLACE,
+    PLACE_VALUE_MISMATCH,
     REVIEWED_IN_FUTURE,
     TYPE_NOT_ALLOWED,
     UNKNOWN_LABEL,
@@ -105,11 +106,11 @@ def document_type(
 def check_place(
     path: Path, fields: dict[str, Field] | None, settings: Settings
 ) -> list[Diagnostic]:
-    """The document's type and label against the first place that matches
-    its path, relative to the repo root. Places are opt-in: with none, only
-    the label is checked, and each document sets its own. Missing
-    frontmatter or type is check_fields' to report, so without frontmatter
-    only the place is checked (#45)."""
+    """The document's type, label and fixed fields against the first place
+    that matches its path, relative to the repo root. Places are opt-in:
+    with none, only the label is checked, and each document sets its own.
+    Missing frontmatter or type is check_fields' to report, so without
+    frontmatter only the place is checked (#45)."""
     place = find_place(path.as_posix(), settings)
     if place is None and settings.places:
         return [Diagnostic(path, NO_PLACE, "matches no place in doclife.toml")]
@@ -129,6 +130,15 @@ def check_place(
                 kind.line,
             )
         )
+
+    if place:
+        for name, value in place.fields.items():
+            written = fields.get(name)
+            if written and written.value and written.value != value:
+                message = f"{name} is {written.value}, but {place.path} sets {value}"
+                diagnostics.append(
+                    Diagnostic(path, PLACE_VALUE_MISMATCH, message, written.line)
+                )
 
     label = settings.label
     if label is None:
