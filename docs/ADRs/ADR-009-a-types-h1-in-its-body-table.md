@@ -5,13 +5,13 @@ tags: [settings, body, titles, ids, rules]
 date: 2026-12-04
 date_created: 2026-12-04
 date_modified: 2026-12-04
-status: Provisional
+status: Accepted
 ---
 
 # ADR-009: A Type's H1, in Its `body` Table
 
 ## Status
-Provisional
+Accepted (2026-12-04)
 
 ## Context
 
@@ -126,3 +126,4 @@ None.
 
 - 2026-12-04: written.
 - 2026-12-04: Provisional; the build starts.
+- 2026-12-04: accepted.

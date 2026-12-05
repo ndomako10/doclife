@@ -5,13 +5,13 @@ tags: [cli, diagnostics, exit-codes, rule-codes, output-format]
 date: 2026-12-01
 date_created: 2026-12-01
 date_modified: 2026-12-04
-status: Provisional
+status: Accepted
 ---
 
 # ADR-002: Behave Like Git and Linters on the Command Line
 
 ## Status
-Provisional (reopened for #46; first accepted 2026-12-01)
+Accepted (2026-12-04)
 
 ## Context
 
@@ -233,3 +233,4 @@ None.
 - 2026-12-03: reopened to Provisional for #46: before 1.0, a default may
   change when the design calls for it, as a breaking commit the changelog
   marks (ADR-008).
+- 2026-12-04: accepted.

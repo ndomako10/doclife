@@ -5,13 +5,13 @@ tags: [purpose, scope, behaviour, rules, settings]
 date: 2026-12-03
 date_created: 2026-12-03
 date_modified: 2026-12-04
-status: Provisional
+status: Accepted
 ---
 
 # ADR-008: What doclife Is For, and How It Behaves
 
 ## Status
-Provisional
+Accepted (2026-12-04)
 
 ## Context
 
@@ -123,18 +123,7 @@ switched off it passes everything.
 
 ## Open questions
 
-- **Required sections (#31).** ADR-001 left them to each repo; the scope
-  test may admit a type-aware version as a `body` key. Settled when #31
-  is designed: who needs it, and whether markdownlint can do it per
-  folder.
-- **Rules switched off are invisible.** A run that ignores rules for
-  many files looks the same as a clean one. A summary on stderr, such as
-  how many rules are switched off for how many files, would keep ignores
-  from piling up unnoticed. Settled by an issue, if it's wanted.
-- **Fixed field names and adoption.** A repo that already writes
-  `created:` and `updated:` must rename them before doclife can check it.
-  The fixed names stay for now. Settled by whether repos adopting doclife
-  hit this.
+None.
 
 ## Alternatives considered
 
@@ -150,7 +139,7 @@ switched off it passes everything.
 - **A general documentation linter,** checking style, links and prose
   too. Those tools exist and do it better, and each overlap is two tools
   disagreeing about one file.
-- **Built-in checks on by default,** as DL503 is today. Convenient where
+- **Built-in checks on by default,** as DL503 was before ADR-009. Convenient where
   the convention matches, noise where it doesn't, which is the failure
   "never cry wolf" rules out.
 - **Keeping DL503's default until 1.0,** with a type that has no `body`
@@ -167,6 +156,24 @@ switched off it passes everything.
   how.
 - #45 is fixed as a case of "a check that can run still runs".
 - The README opens with the purpose.
+- Three questions this ADR raised are left to issues, each measured
+  against the scope test when it's designed:
+  - **Required sections**
+    ([#31](https://github.com/ndomako10/doclife/issues/31)). ADR-001 left
+    them to each repo, but a type-aware version may pass as a `body` key,
+    depending on who needs it and whether markdownlint can do it per
+    folder.
+  - **Rules switched off are invisible**
+    ([#47](https://github.com/ndomako10/doclife/issues/47)). A run that
+    ignores rules for many files looks the same as a clean one. A summary
+    of what's switched off would keep "keep decay visible" true of
+    doclife's own settings.
+  - **Fixed field names and adoption**
+    ([#48](https://github.com/ndomako10/doclife/issues/48)). A repo that
+    already writes `created:` and `updated:` must rename them before
+    doclife can check it. The fixed names stay until repos adopting
+    doclife show it's a problem.
+  If one changes a principle here, it reopens this ADR.
 
 ## Revisions
 
@@ -177,3 +184,4 @@ switched off it passes everything.
   type worked out once for every command.
 - 2026-12-04: Provisional; #45 is the first build under it.
 - 2026-12-04: the H1 checks in the `body` table are ADR-009's (#42).
+- 2026-12-04: open questions moved to #31, #47 and #48; accepted.
