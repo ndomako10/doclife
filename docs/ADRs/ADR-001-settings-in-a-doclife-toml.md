@@ -4,13 +4,13 @@ project: doclife
 tags: [settings, configuration, toml]
 date_created: 2026-11-27
 date_modified: 2026-12-05
-status: Provisional
+status: Accepted
 ---
 
 # ADR-001: Each Repo's Rules in a `doclife.toml`
 
 ## Status
-Provisional (reopened for #53; first accepted 2026-12-03)
+Accepted (2026-12-05)
 
 ## Context
 
@@ -272,3 +272,4 @@ None.
 - 2026-12-05: reopened to Provisional for #53: a status matches a
   `statuses` entry whole, with `*` for any text after it (ADR-006). The
   H1 line follows ADR-009.
+- 2026-12-05: accepted again.
