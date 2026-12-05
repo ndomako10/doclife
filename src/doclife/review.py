@@ -1,10 +1,10 @@
-"""Which documents are due for review."""
+"""Which documents are reviewed, and which are due for review (ADR-010)."""
 
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date, timedelta
 
-from doclife.frontmatter import Document, parse_date
+from doclife.frontmatter import REVIEWED, STATUS, Document, field_value, parse_date
 from doclife.settings import Settings
 
 
@@ -14,30 +14,49 @@ class Due:
     last_reviewed: date | None  # None: never reviewed, or no readable date
 
 
+def reviewed(document: Document, settings: Settings) -> bool | None:
+    """Whether the document is reviewed, from its type and status; None
+    when it has no type doclife knows, or a status matching no entry."""
+    rules = settings.types.get(document.type) if document.type else None
+    return rules.reviewed(field_value(document.fields, STATUS)) if rules else None
+
+
 def review_due(
     documents: Mapping[str, Document],
     settings: Settings,
     today: date,
 ) -> list[Due]:
-    """Documents of a reviewed type whose last review is more than
-    review_after_days ago: the never reviewed first by path, then the oldest.
+    """Reviewed documents whose last review is more than their type's
+    period ago: the never reviewed first by path, then the oldest.
 
-    A document with no frontmatter or no type is left to `check`.
+    A document with no frontmatter, no type or an unknown status is left to
+    `check`.
     """
-    if not any(rules.review for rules in settings.types.values()):
-        return []
-    if settings.review_after_days is None:  # load_settings requires it
-        raise ValueError("a reviewed type needs review_after_days")
-    period = timedelta(days=settings.review_after_days)
     due = []
     for path, document in documents.items():
-        fields, kind = document.fields, document.type
-        rules = settings.types.get(kind) if kind else None
-        if fields is None or not rules or not rules.review:
+        if document.fields is None or not reviewed(document, settings):
             continue
-        reviewed = fields.get("last_reviewed")
-        last = parse_date(reviewed.value) if reviewed else None  # never: None too
-        if last is None or today - last > period:
+        days = settings.review_period(settings.types[document.type])
+        if days is None:  # load_settings requires one
+            raise ValueError("a reviewed type needs review_after_days")
+        last = parse_date(field_value(document.fields, REVIEWED) or "")  # never too
+        if last is None or today - last > timedelta(days=days):
             due.append(Due(path, last))
     # date.min puts the never reviewed first
     return sorted(due, key=lambda d: (d.last_reviewed or date.min, d.path))
+
+
+def becomes_reviewed(
+    before: Document | None, after: Document, settings: Settings
+) -> bool:
+    """Whether a change is a review: it moves the document from a status
+    that isn't reviewed to one that is, or creates it already reviewed and
+    with no last_reviewed (ADR-010). Not when the change sets last_reviewed
+    itself, nor when doclife can't tell what the document was."""
+    if reviewed(after, settings) is not True:
+        return False
+    last = field_value(after.fields, REVIEWED)
+    if before is None:
+        return last is None
+    was_reviewed = reviewed(before, settings)
+    return was_reviewed is False and field_value(before.fields, REVIEWED) == last

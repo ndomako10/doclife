@@ -850,12 +850,16 @@ class TestListCommand:
                     "type": "adr",
                     "label": "public",
                     "id": "ADR-001",
+                    "status": None,
+                    "reviewed": False,
                 },
                 {
                     "path": "docs/plan.md",
                     "type": "plan",
                     "label": "internal",
                     "id": None,
+                    "status": None,
+                    "reviewed": False,
                 },
             ],
         }
@@ -866,8 +870,8 @@ class TestListCommand:
         assert main(["list"], today=TODAY) == 0
 
         assert capsys.readouterr().out == (
-            "docs/ADRs/ADR-001-retry.md\tadr\tpublic\tADR-001\n"
-            "docs/plan.md\tplan\tinternal\t-\n"
+            "docs/ADRs/ADR-001-retry.md\tadr\tpublic\tADR-001\t-\tno\n"
+            "docs/plan.md\tplan\tinternal\t-\t-\tno\n"
         )
 
     def test_given_no_label_table_writes_null_labels(self, checked_repo, capsys):
@@ -882,7 +886,7 @@ class TestListCommand:
     ):
         assert main(["list", "docs/plan.md", "notes.txt"], today=TODAY) == 0
 
-        assert capsys.readouterr().out == "docs/plan.md\tplan\tinternal\t-\n"
+        assert capsys.readouterr().out == "docs/plan.md\tplan\tinternal\t-\t-\tno\n"
 
     def test_given_a_document_with_problems_lists_it_and_exits_0(
         self, labelled_repo, capsys
@@ -890,7 +894,7 @@ class TestListCommand:
         write(labelled_repo, "docs/plan.md", NO_OWNER)
 
         assert main(["list"], today=TODAY) == 0
-        assert "docs/plan.md\tplan\t-\t-\n" in capsys.readouterr().out
+        assert "docs/plan.md\tplan\t-\t-\t-\tno\n" in capsys.readouterr().out
 
     def test_from_a_subfolder_shows_paths_from_there(
         self, labelled_repo, monkeypatch, capsys
@@ -898,7 +902,7 @@ class TestListCommand:
         monkeypatch.chdir(labelled_repo / "docs")
 
         assert main(["list", "plan.md"], today=TODAY) == 0
-        assert capsys.readouterr().out == "plan.md\tplan\tinternal\t-\n"
+        assert capsys.readouterr().out == "plan.md\tplan\tinternal\t-\t-\tno\n"
 
     def test_given_no_settings_file_exits_2(self, tmp_path, monkeypatch):
         monkeypatch.chdir(tmp_path)
@@ -1040,3 +1044,102 @@ class TestDl304WhenOnlyTheBodyCounts:
             "DL304 date_modified 2026-03-01 is older than the last commit (2026-05-01)"
             in (capsys.readouterr().out)
         )
+
+
+PER_STATUS = """include = ["**/*.md"]
+review-after-days = 365
+
+[types.policy]
+review = true
+statuses = ["Draft", "Active"]
+
+[types.policy.status.Draft]
+review = false
+"""
+
+
+def policy(status: str, *extra: str, says: str = "Take leave.") -> str:
+    """A policy modified on 2026-03-01."""
+    lines = "".join(f"{line}\n" for line in extra)
+    return (
+        "---\ntype: policy\ndate_created: 2026-03-01\ndate_modified: 2026-03-01\n"
+        f"{lines}status: {status}\n---\n# Leave\n\n{says}\n"
+    )
+
+
+@pytest.fixture
+def policy_repo(git_repo, monkeypatch):
+    """A repo whose policies are reviewed once Active, holding a Draft added
+    on 2026-03-01."""
+    write(git_repo, "doclife.toml", PER_STATUS)
+    committed_on(monkeypatch, git_repo, "2026-03-01", ("leave.md", policy("Draft")))
+    return git_repo
+
+
+class TestStampWhenADocumentBecomesReviewed:
+    """Moving a document into a reviewed status is a review (#49, ADR-010)."""
+
+    def test_given_a_move_into_a_reviewed_status_sets_last_reviewed_and_says_so(
+        self, policy_repo, capsys
+    ):
+        write(policy_repo, "leave.md", policy("Active"))
+
+        assert main(["stamp", "leave.md"], today=TODAY) == 0
+
+        text = (policy_repo / "leave.md").read_text()
+        assert "date_modified: 2026-06-15\nlast_reviewed: 2026-06-15\n" in text
+        assert (
+            "leave.md: last_reviewed set to 2026-06-15, as Active is reviewed\n"
+            in capsys.readouterr().err
+        )
+
+    def test_given_the_move_also_sets_last_reviewed_keeps_the_persons_date(
+        self, policy_repo
+    ):
+        write(policy_repo, "leave.md", policy("Active", "last_reviewed: 2026-06-01"))
+
+        assert main(["stamp", "leave.md"], today=TODAY) == 0
+
+        assert "last_reviewed: 2026-06-01\n" in (policy_repo / "leave.md").read_text()
+
+    def test_given_an_edit_to_a_reviewed_document_leaves_last_reviewed(
+        self, policy_repo, monkeypatch
+    ):
+        active = policy("Active", "last_reviewed: 2026-03-01")
+        committed_on(monkeypatch, policy_repo, "2026-03-02", ("leave.md", active))
+        edited = policy("Active", "last_reviewed: 2026-03-01", says="Take more.")
+        write(policy_repo, "leave.md", edited)
+
+        assert main(["stamp", "leave.md"], today=TODAY) == 0
+
+        assert "last_reviewed: 2026-03-01\n" in (policy_repo / "leave.md").read_text()
+
+    def test_given_a_new_reviewed_document_with_no_last_reviewed_sets_it(
+        self, policy_repo
+    ):
+        write(policy_repo, "sick.md", policy("Active"))
+
+        assert main(["stamp", "sick.md"], today=TODAY) == 0
+
+        assert "last_reviewed: 2026-06-15\n" in (policy_repo / "sick.md").read_text()
+
+    def test_given_only_the_body_counts_still_sets_last_reviewed(self, policy_repo):
+        settings = PER_STATUS.replace("\n\n", '\nmodified-on = "body"\n\n', 1)
+        write(policy_repo, "doclife.toml", settings)
+        write(policy_repo, "leave.md", policy("Active"))
+
+        assert main(["stamp", "leave.md"], today=TODAY) == 0
+
+        text = (policy_repo / "leave.md").read_text()
+        assert "date_modified: 2026-03-01\nlast_reviewed: 2026-06-15\n" in text
+
+
+class TestListingWhetherReviewed:
+    def test_given_a_reviewed_status_writes_the_status_and_yes(
+        self, policy_repo, capsys
+    ):
+        write(policy_repo, "leave.md", policy("Active"))
+
+        assert main(["list", "leave.md"], today=TODAY) == 0
+
+        assert capsys.readouterr().out == "leave.md\tpolicy\t-\t-\tActive\tyes\n"

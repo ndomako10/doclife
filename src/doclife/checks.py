@@ -4,7 +4,15 @@ from collections.abc import Mapping
 from datetime import date
 from pathlib import Path
 
-from doclife.frontmatter import Field, parse_date
+from doclife.frontmatter import (
+    CREATED,
+    MODIFIED,
+    REVIEWED,
+    STATUS,
+    Field,
+    field_value,
+    parse_date,
+)
 from doclife.globs import glob_match
 from doclife.rules import (
     CREATED_AFTER_MODIFIED,
@@ -27,7 +35,7 @@ from doclife.rules import (
 )
 from doclife.settings import ANY_CHANGE, BODY_CHANGE, Place, Settings, TypeRules
 
-FIXED_DATES = ("date_created", "date_modified")  # every document has both
+FIXED_DATES = (CREATED, MODIFIED)  # every document has both
 REVIEW_NEVER = "never"  # last_reviewed for a document not yet reviewed
 # date.fromisoformat alone also takes 20260105 and, from 3.11, more forms.
 
@@ -39,7 +47,7 @@ def check_fields(
     types: Mapping[str, TypeRules],
 ) -> list[Diagnostic]:
     """The fields the document's type needs: its type, the type's required
-    fields, and last_reviewed when the type is reviewed."""
+    fields, and last_reviewed when the document is reviewed (ADR-010)."""
     if fields is None:
         return [Diagnostic(path, NO_FRONTMATTER, "no frontmatter")]
 
@@ -63,13 +71,14 @@ def check_fields(
         for key in rules.required
         if missing(key)
     ]
-    if rules.review and missing("last_reviewed"):
+    # None, a status matching no entry, needs nothing: DL504 reports it.
+    if rules.reviewed(field_value(fields, STATUS)) and missing(REVIEWED):
         diagnostics.append(
             Diagnostic(
                 path,
                 MISSING_LAST_REVIEWED,
                 f"'last_reviewed' missing (type {kind} is reviewed; a date, or never)",
-                line("last_reviewed"),
+                line(REVIEWED),
             )
         )
     return diagnostics
@@ -190,12 +199,12 @@ def check_dates(
         if dates[key] is None:
             add(INVALID_DATE, f"{key} {field.value!r} is not YYYY-MM-DD", field.line)
 
-    created, modified = dates.get("date_created"), dates.get("date_modified")
+    created, modified = dates.get(CREATED), dates.get(MODIFIED)
     if created and modified and created > modified:
         add(
             CREATED_AFTER_MODIFIED,
             f"date_created {created} is after date_modified {modified}",
-            fields["date_created"].line,
+            fields[CREATED].line,
         )
     if modified and committed and modified < committed:
         commit = (
@@ -205,10 +214,10 @@ def check_dates(
             MODIFIED_BEFORE_COMMIT,
             f"date_modified {modified} is older than the last {commit} ({committed});"
             " run doclife stamp",
-            fields["date_modified"].line,
+            fields[MODIFIED].line,
         )
 
-    reviewed = fields.get("last_reviewed")
+    reviewed = fields.get(REVIEWED)
     if reviewed and reviewed.value and reviewed.value != REVIEW_NEVER:
         reviewed_on = parse_date(reviewed.value)
         if reviewed_on is None:

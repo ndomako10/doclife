@@ -13,7 +13,7 @@ from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
-from doclife.frontmatter import Document, Field, first_h1
+from doclife.frontmatter import STATUS, Document, Field, first_h1
 from doclife.idpatterns import (
     TITLE_PART,
     compile_id,
@@ -214,6 +214,6 @@ def _numbered(
         if rules and (
             rules.id or rules.name or rules.statuses or rules.index or rules.body.title
         ):
-            status = document.fields.get("status") if document.fields else None
+            status = document.fields.get(STATUS) if document.fields else None
             id = file_id(path, rules)
             yield _Document(path, kind, rules, status, document.text, id)

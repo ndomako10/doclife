@@ -1,12 +1,19 @@
 """A repo's rules, read from the doclife.toml at its root (ADR-001)."""
 
 import tomllib
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 from doclife.globs import compile_glob
-from doclife.idpatterns import compile_id, compile_name, compile_status, compile_title
+from doclife.idpatterns import (
+    compile_id,
+    compile_name,
+    compile_status,
+    compile_title,
+    status_entry,
+)
 from doclife.rules import select_rules
 
 FILE_NAME = "doclife.toml"
@@ -39,15 +46,42 @@ class Body:
 
 
 @dataclass(frozen=True)
+class StatusRules:
+    """What a status changes for its type (ADR-010)."""
+
+    review: bool  # overrides the type's
+
+
+@dataclass(frozen=True)
 class TypeRules:
     review: bool = False
+    review_after_days: int | None = None  # None: the repo's period
     required: tuple[str, ...] = ()
     dates: tuple[str, ...] = ()  # a YYYY-MM-DD date whenever set
     id: str | None = None  # a pattern such as ADR-NNN that file names start with
     name: str | None = None  # the whole file name's form, such as ADR-NNN-* (ADR-005)
-    statuses: tuple[str, ...] = ()  # the values a status may start with
+    statuses: tuple[str, ...] = ()  # the forms a status may take (ADR-006)
+    status: Mapping[str, StatusRules] = field(default_factory=dict)  # by entry
     index: str | None = None  # the file listing every document of the type
     body: Body = Body()
+
+    @property
+    def reviewable(self) -> bool:
+        """Whether a document of the type can be reviewed, in some status."""
+        return self.review or any(rules.review for rules in self.status.values())
+
+    def reviewed(self, status: str | None) -> bool | None:
+        """Whether a document of the type in this status is reviewed
+        (ADR-010): its entry's table, or else the type's review. None when
+        the status matches no entry, so doclife can't tell; DL504 reports
+        it."""
+        if not status or not self.statuses:
+            return self.review
+        entry = status_entry(self.statuses, self.id, status)
+        if entry is None:
+            return None
+        rules = self.status.get(entry)
+        return self.review if rules is None else rules.review
 
 
 @dataclass(frozen=True)
@@ -61,6 +95,10 @@ class Settings:
     types: dict[str, TypeRules] = field(default_factory=dict)
     ignore: tuple[str, ...] = ()  # rule codes, names or groups (ADR-002)
     per_file_ignores: dict[str, tuple[str, ...]] = field(default_factory=dict)
+
+    def review_period(self, rules: TypeRules) -> int | None:
+        """The days between reviews of a type: its own, or the repo's."""
+        return rules.review_after_days or self.review_after_days
 
 
 # Each table's keys: the kind of value, and whether the key must be present.
@@ -82,15 +120,18 @@ _LABEL = {"field": (_STRING, True), "values": (_STRINGS, True)}
 _PLACE = {"path": (_STRING, True), "types": (_STRINGS, True), "label": (_STRING, False)}
 _TYPE = {
     "review": (_BOOLEAN, False),
+    "review-after-days": (_INTEGER, False),
     "required": (_STRINGS, False),
     "dates": (_STRINGS, False),
     "id": (_STRING, False),
     "name": (_STRING, False),
     "statuses": (_STRINGS, False),
+    "status": (_TABLE, False),
     "index": (_STRING, False),
     "body": (_TABLE, False),
 }
 _BODY = {"title": (_STRING, False)}
+_STATUS = {"review": (_BOOLEAN, True)}  # required: an empty table says nothing
 _TOP_TABLES = {"label", "places", "types", "per-file-ignores"}
 
 
@@ -134,8 +175,13 @@ def load_settings(path: Path) -> Settings:
 
     def read_type(name: str, table: Any) -> TypeRules:
         values = read(table, _TYPE, f"types.{name}")
-        body = Body(**read(values.pop("body", {}), _BODY, f"types.{name}.body"))
-        return TypeRules(**values, body=body)
+        where = f"types.{name}"
+        body = Body(**read(values.pop("body", {}), _BODY, f"{where}.body"))
+        status = {
+            entry: StatusRules(**read(table, _STATUS, f'{where}.status."{entry}"'))
+            for entry, table in values.pop("status", {}).items()
+        }
+        return TypeRules(**values, status=status, body=body)
 
     top = read(
         {key: value for key, value in data.items() if key not in _TOP_TABLES},
@@ -224,6 +270,12 @@ def load_settings(path: Path) -> Settings:
             except ValueError as error:
                 key = f"'types.{name}.statuses' {entry!r}"
                 raise SettingsError(f"{path}: {key} {error}") from error
+        for entry in rules.status:
+            if entry not in rules.statuses:  # exactly, so a typo can't hide
+                raise SettingsError(
+                    f"{path}: 'types.{name}.status.\"{entry}\"' is not in"
+                    f" 'types.{name}.statuses'"
+                )
 
     selectors = [("ignore", selector) for selector in settings.ignore]
     selectors += [
@@ -242,14 +294,26 @@ def load_settings(path: Path) -> Settings:
             f"{path}: 'modified-on' must be {ANY_CHANGE!r} or {BODY_CHANGE!r}"
         )
 
-    days = settings.review_after_days
-    if days is not None and days < 1:
-        raise SettingsError(f"{path}: 'review-after-days' must be at least 1")
+    periods = [("review-after-days", settings.review_after_days)]
+    periods += [
+        (f"types.{name}.review-after-days", rules.review_after_days)
+        for name, rules in settings.types.items()
+    ]
+    for key, days in periods:
+        if days is not None and days < 1:
+            raise SettingsError(f"{path}: {key!r} must be at least 1")
     for name, rules in settings.types.items():
-        if rules.review and days is None:
+        if settings.review_period(rules):
+            continue
+        reviewed = [f"types.{name}.review"] if rules.review else []
+        reviewed += [
+            f'types.{name}.status."{entry}".review'
+            for entry, status in rules.status.items()
+            if status.review
+        ]
+        if reviewed:
             raise SettingsError(
-                f"{path}: 'types.{name}.review' is true but 'review-after-days'"
-                " is not set"
+                f"{path}: {reviewed[0]!r} is true but 'review-after-days' is not set"
             )
     return settings
 

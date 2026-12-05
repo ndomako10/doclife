@@ -1,7 +1,8 @@
-"""Setting a document's date_modified to today."""
+"""Setting a document's date_modified, or last_reviewed, to today."""
 
 from datetime import date
 
+from doclife.frontmatter import MODIFIED, REVIEWED
 from doclife.stamp import stamp_file, stamp_text
 
 TODAY = date(2026, 6, 15)
@@ -60,6 +61,45 @@ class TestStampText:
         text = "---\ndate_modified: 2026-03-02\n---\n# A"
 
         assert stamp_text(text, TODAY) == "---\ndate_modified: 2026-06-15\n---\n# A"
+
+
+class TestStampingLastReviewed:
+    """Becoming reviewable sets last_reviewed to today (#49, ADR-010)."""
+
+    def test_given_last_reviewed_replaces_it_in_place(self):
+        text = "---\nlast_reviewed: never\nstatus: Active\n---\n"
+
+        assert stamp_text(text, TODAY, (REVIEWED,)) == (
+            "---\nlast_reviewed: 2026-06-15\nstatus: Active\n---\n"
+        )
+
+    def test_given_no_last_reviewed_inserts_it_after_date_modified(self):
+        text = "---\ndate_modified: 2026-03-02\nstatus: Active\n---\n"
+
+        assert stamp_text(text, TODAY, (REVIEWED,)) == (
+            "---\ndate_modified: 2026-03-02\nlast_reviewed: 2026-06-15\n"
+            "status: Active\n---\n"
+        )
+
+    def test_given_no_dates_inserts_it_before_the_closing_line(self):
+        text = "---\nstatus: Active\n---\n# A\n"
+
+        assert stamp_text(text, TODAY, (REVIEWED,)) == (
+            "---\nstatus: Active\nlast_reviewed: 2026-06-15\n---\n# A\n"
+        )
+
+    def test_given_both_fields_sets_each_in_order(self):
+        text = "---\ndate_created: 2026-01-05\nstatus: Active\n---\n"
+
+        assert stamp_text(text, TODAY, (MODIFIED, REVIEWED)) == (
+            "---\ndate_created: 2026-01-05\ndate_modified: 2026-06-15\n"
+            "last_reviewed: 2026-06-15\nstatus: Active\n---\n"
+        )
+
+    def test_given_last_reviewed_already_today_returns_none(self):
+        text = "---\nlast_reviewed: 2026-06-15\n---\n"
+
+        assert stamp_text(text, TODAY, (REVIEWED,)) is None
 
 
 class TestStampFile:

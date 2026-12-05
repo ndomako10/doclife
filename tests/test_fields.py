@@ -4,12 +4,20 @@ from pathlib import Path
 
 from doclife.checks import check_fields, document_type
 from doclife.frontmatter import parse_frontmatter
-from doclife.settings import Settings, TypeRules
+from doclife.settings import Settings, StatusRules, TypeRules
 
 PATH = Path("docs/a.md")
 TYPES = {
     "policy": TypeRules(review=True),
     "adr": TypeRules(required=("date", "status")),
+    "guide": TypeRules(
+        review=True,
+        statuses=("Draft", "Active"),
+        status={"Draft": StatusRules(review=False)},
+    ),
+    "plan": TypeRules(
+        statuses=("Draft", "Active"), status={"Active": StatusRules(review=True)}
+    ),
 }
 
 
@@ -76,3 +84,15 @@ class TestCheckFields:
 
     def test_given_a_type_that_needs_review_with_last_reviewed_accepts_it(self):
         assert check("type: policy", "last_reviewed: never") == []
+
+    def test_given_a_status_that_is_not_reviewed_does_not_need_last_reviewed(self):
+        assert check("type: guide", "status: Draft") == []
+
+    def test_given_a_status_that_matches_no_entry_does_not_need_last_reviewed(self):
+        assert check("type: guide", "status: Withdrawn") == []
+
+    def test_given_a_reviewed_status_of_a_type_not_reviewed_needs_last_reviewed(
+        self,
+    ):
+        assert codes(check("type: plan", "status: Active")) == ["DL401"]
+        assert check("type: plan", "status: Draft") == []

@@ -78,13 +78,21 @@ def render_list(
             "type": e.type,
             "label": e.label,
             "id": e.id,
+            "status": e.status,
+            "reviewed": e.reviewed,
         }
         for e in entries
     ]
     if output_format == "json":
         listing = {"labels": list(labels) if labels else None, "documents": rows}
         return json.dumps(listing, indent=2, ensure_ascii=False) + "\n"
-    return "".join(
-        "\t".join(NOT_SET if value is None else value for value in row.values()) + "\n"
-        for row in rows
-    )
+    return "".join("\t".join(map(_cell, row.values())) + "\n" for row in rows)
+
+
+def _cell(value: str | bool | None) -> str:
+    """A value in the text list, with yes or no for whether it's reviewed."""
+    if value is None:
+        return NOT_SET
+    if isinstance(value, bool):
+        return "yes" if value else "no"
+    return value

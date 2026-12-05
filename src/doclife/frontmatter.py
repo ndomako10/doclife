@@ -5,6 +5,7 @@ the standard library. Indented, comment and bare lines are skipped.
 """
 
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date
 
@@ -13,6 +14,10 @@ H1 = "# "
 ISO_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 IGNORE_COMMENT = re.compile(r"#\s*doclife:\s*ignore\s+(.+)")  # ADR-002
 SELECTOR_SEPARATOR = re.compile(r"[,\s]+")
+# The fields doclife reads and writes, named here only (ADR-010).
+CREATED, MODIFIED = "date_created", "date_modified"
+REVIEWED = "last_reviewed"
+STATUS = "status"
 
 
 @dataclass(frozen=True)
@@ -29,6 +34,12 @@ class Document:
     text: str
     fields: dict[str, Field] | None  # None: no frontmatter
     type: str | None  # its own, or the one its place supplies (ADR-001)
+
+
+def field_value(fields: Mapping[str, Field] | None, key: str) -> str | None:
+    """A field's value, or None when it's missing or empty."""
+    field = fields.get(key) if fields else None
+    return field.value or None if field else None
 
 
 def parse_frontmatter(text: str) -> dict[str, Field] | None:

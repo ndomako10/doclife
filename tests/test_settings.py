@@ -118,7 +118,7 @@ class TestUnknownKeys:
                 "places[0].type",
             ),
             ("[types.policy]\nreveiw = true\n", "types.policy.reveiw"),
-            ("[types.adr]\nstatus = []\n", "types.adr.status"),
+            ("[types.adr]\nstate = []\n", "types.adr.state"),
             ('[adr]\npath = "docs/ADRs/"\n', "adr"),
             ("[types.adr.body]\nsections = []\n", "types.adr.body.sections"),
         ],
@@ -461,3 +461,104 @@ class TestModifiedOn:
 
         with pytest.raises(SettingsError, match=r"'modified-on'.*'any' or 'body'"):
             load_settings(path)
+
+
+POLICY = """\
+review-after-days = 365
+
+[types.policy]
+review = true
+statuses = ["Draft", "Active", "Retired*"]
+"""
+
+
+class TestStatusReview:
+    """A status table overrides its type's review (#49, ADR-010)."""
+
+    def test_given_a_status_table_its_review_overrides_the_types(self, tmp_path):
+        text = POLICY + '[types.policy.status."Retired*"]\nreview = false\n'
+
+        rules = load_settings(write_settings(tmp_path, text)).types["policy"]
+
+        assert rules.reviewed("Retired: use the new policy") is False
+        assert rules.reviewed("Active") is True
+
+    @pytest.mark.parametrize("key", ["Retired", "Retird*", "retired*"])
+    def test_given_a_key_that_is_not_a_statuses_entry_names_it(self, tmp_path, key):
+        text = POLICY + f'[types.policy.status."{key}"]\nreview = false\n'
+        message = f"'types.policy.status.\"{key}\"' is not in 'types.policy.statuses'"
+
+        with pytest.raises(SettingsError, match=re.escape(message)):
+            load_settings(write_settings(tmp_path, text))
+
+    def test_given_a_status_table_on_a_type_with_no_statuses_names_it(self, tmp_path):
+        text = "[types.plan]\n[types.plan.status.Draft]\nreview = false\n"
+        message = "'types.plan.status.\"Draft\"' is not in 'types.plan.statuses'"
+
+        with pytest.raises(SettingsError, match=re.escape(message)):
+            load_settings(write_settings(tmp_path, text))
+
+    def test_given_a_status_table_without_review_names_the_missing_key(self, tmp_path):
+        text = POLICY + "[types.policy.status.Draft]\n"
+
+        with pytest.raises(SettingsError, match=r"missing key .*Draft.*review"):
+            load_settings(write_settings(tmp_path, text))
+
+    @pytest.mark.parametrize(
+        ("table", "message"),
+        [
+            ("review = false\nexpires = true\n", r"unknown key .*Draft.*expires"),
+            ("review = 0\n", r"Draft.*review.* must be true or false"),
+        ],
+    )
+    def test_given_a_status_table_with_a_bad_key_names_it(
+        self, tmp_path, table, message
+    ):
+        text = POLICY + f"[types.policy.status.Draft]\n{table}"
+
+        with pytest.raises(SettingsError, match=message):
+            load_settings(write_settings(tmp_path, text))
+
+    def test_given_a_status_that_is_not_a_table_names_it(self, tmp_path):
+        text = POLICY.replace("statuses", 'status = "Draft"\nstatuses')
+        message = "'types.policy.status' must be a table"
+
+        with pytest.raises(SettingsError, match=re.escape(message)):
+            load_settings(write_settings(tmp_path, text))
+
+    def test_given_a_reviewed_status_and_no_period_names_the_status(self, tmp_path):
+        text = (
+            '[types.policy]\nstatuses = ["Draft", "Active"]\n'
+            "[types.policy.status.Active]\nreview = true\n"
+        )
+
+        with pytest.raises(SettingsError, match=r"types\.policy\.status.*Active"):
+            load_settings(write_settings(tmp_path, text))
+
+
+class TestTypeReviewPeriod:
+    """A type can set its own review period (#49, ADR-010)."""
+
+    def test_given_a_types_own_period_reads_it(self, tmp_path):
+        text = POLICY + "review-after-days = 90\n"
+
+        rules = load_settings(write_settings(tmp_path, text)).types["policy"]
+
+        assert rules.review_after_days == 90
+
+    def test_given_a_reviewed_type_with_its_own_period_needs_no_repo_period(
+        self, tmp_path
+    ):
+        text = "[types.policy]\nreview = true\nreview-after-days = 90\n"
+
+        assert load_settings(write_settings(tmp_path, text)).review_after_days is None
+
+    @pytest.mark.parametrize("days", [0, -30])
+    def test_given_a_types_period_below_one_day_names_the_key(self, tmp_path, days):
+        text = POLICY + f"review-after-days = {days}\n"
+
+        with pytest.raises(
+            SettingsError,
+            match=re.escape("'types.policy.review-after-days' must be at least 1"),
+        ):
+            load_settings(write_settings(tmp_path, text))

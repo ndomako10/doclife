@@ -9,7 +9,14 @@ from pathlib import Path
 
 from doclife.check import check_documents, parse_documents
 from doclife.files import is_document
-from doclife.frontmatter import body, parse_date, parse_frontmatter
+from doclife.frontmatter import (
+    MODIFIED,
+    REVIEWED,
+    STATUS,
+    field_value,
+    parse_date,
+    parse_frontmatter,
+)
 from doclife.git import (
     GitError,
     committed_texts,
@@ -36,7 +43,7 @@ from doclife.settings import (
     find_settings,
     load_settings,
 )
-from doclife.stamp import stamp_file
+from doclife.stamp import fields_to_stamp, stamp_file
 
 EXIT_OK = 0
 EXIT_FOUND = 1  # problems found, or documents due for review
@@ -243,7 +250,7 @@ def _body_changes(
     commit, as DL304 would otherwise flag it (#28)."""
     behind = []
     for name, text in texts.items():
-        modified = (parse_frontmatter(text) or {}).get("date_modified")
+        modified = (parse_frontmatter(text) or {}).get(MODIFIED)
         day = parse_date(modified.value) if modified else None
         if day and committed.get(name) and day < committed[name]:
             behind.append(name)
@@ -254,16 +261,29 @@ def _body_changes(
 
 
 def _stamp(paths: list[Path], settings: Settings, root: Path, today: date) -> int:
+    """date_modified on each changed document, and last_reviewed on each
+    one the change makes reviewed (ADR-010), judged against HEAD."""
     given = _given_documents(paths, settings, root)
+    names = [name for _, name in given]
     at_head = {}
-    if settings.modified_on == BODY_CHANGE:  # a frontmatter-only edit isn't one
-        at_head = committed_texts(root, [name for _, name in given])
+    reviewable = any(rules.reviewable for rules in settings.types.values())
+    if settings.modified_on == BODY_CHANGE or reviewable:
+        at_head = committed_texts(root, names)
+    now = parse_documents({name: _read(root, name) for name in names}, settings)
+    head = {name: text for name, text in at_head.items() if text is not None}
+    before = parse_documents(head, settings)
     for path, name in given:
-        before = at_head.get(name)
-        if before is not None and body(before) == body(_read(root, name)):
+        keys = fields_to_stamp(before.get(name), now[name], settings)
+        if not stamp_file(path, today, keys):
             continue
-        if stamp_file(path, today):
-            print(f"stamped {path.as_posix()}", file=sys.stderr)
+        print(f"stamped {path.as_posix()}", file=sys.stderr)
+        if REVIEWED in keys:
+            why = field_value(now[name].fields, STATUS) or f"type {now[name].type}"
+            print(
+                f"{path.as_posix()}: last_reviewed set to {today},"
+                f" as {why} is reviewed",
+                file=sys.stderr,
+            )
     return EXIT_OK
 
 

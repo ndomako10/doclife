@@ -398,8 +398,10 @@ commit stamps the documents it changes.
     MISSING_LAST_REVIEWED: """\
 ## What it checks
 
-That a document whose type has `review = true` has a `last_reviewed`
-field: a date, or `never`.
+That a reviewed document has a `last_reviewed` field: a date, or
+`never`. A document is reviewed when its type has `review = true`,
+unless its status's table under `[types.X.status]` says otherwise; a
+status that matches no `statuses` entry is left to DL504.
 
 ## Why
 
@@ -418,7 +420,10 @@ type: policy
 
 ## How to fix
 
-Add `last_reviewed: never` until the document is first reviewed, then the
+`doclife stamp`, as the pre-commit hook runs it, sets `last_reviewed` to
+today when a commit moves a document into a reviewed status, or adds a
+reviewed one. Otherwise add `last_reviewed: never` until the document is
+first reviewed, then the
 date of each review.
 """,
     INVALID_LAST_REVIEWED: """\
