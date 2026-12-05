@@ -3,14 +3,14 @@ type: adr
 project: doclife
 tags: [purpose, scope, behaviour, rules, settings]
 date_created: 2026-12-03
-date_modified: 2026-12-04
-status: Provisional
+date_modified: 2026-12-05
+status: Accepted
 ---
 
 # ADR-008: What doclife Is For, and How It Behaves
 
 ## Status
-Provisional (reopened for the lifecycle purpose; first accepted 2026-12-04)
+Accepted (2026-12-04)
 
 ## Context
 
@@ -251,3 +251,4 @@ while it was reopened, is ADR-010's.
   replaces a way to say which statuses retire a document, and
   `new --supersedes` replaces a `retire` command; the open question
   closes.
+- 2026-12-04: accepted again.
