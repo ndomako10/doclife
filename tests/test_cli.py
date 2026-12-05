@@ -1143,3 +1143,228 @@ class TestListingWhetherReviewed:
         assert main(["list", "leave.md"], today=TODAY) == 0
 
         assert capsys.readouterr().out == "leave.md\tpolicy\t-\t-\tActive\tyes\n"
+
+
+def a_plan(*extra: str) -> str:
+    lines = "".join(f"{line}\n" for line in extra)
+    return f"---\ntype: plan\n{lines}---\n# Plan\n"
+
+
+def read(root, rel: str) -> str:
+    return (root / rel).read_bytes().decode("utf-8")
+
+
+@pytest.fixture
+def backfill_repo(git_repo, monkeypatch):
+    """A repo whose policies are reviewed once Active, holding a plan with
+    no dates, added on 2026-03-01."""
+    write(git_repo, "doclife.toml", PER_STATUS)
+    committed_on(monkeypatch, git_repo, "2026-03-01", ("docs/plan.md", a_plan()))
+    return git_repo
+
+
+class TestBackfillCommand:
+    """Adding the date fields a document is missing, from git (#44)."""
+
+    def test_adds_the_date_it_was_added_and_today_as_modified_and_exits_0(
+        self, backfill_repo
+    ):
+        assert main(["backfill"], today=TODAY) == 0
+
+        assert read(backfill_repo, "docs/plan.md") == a_plan(
+            "date_created: 2026-03-01", "date_modified: 2026-06-15"
+        )
+
+    def test_reports_each_field_it_adds_on_stderr(self, backfill_repo, capsys):
+        main(["backfill"], today=TODAY)
+
+        assert capsys.readouterr().err == (
+            "docs/plan.md: date_created 2026-03-01\n"
+            "docs/plan.md: date_modified 2026-06-15\n"
+        )
+
+    def test_given_a_renamed_document_dates_it_from_its_first_name(
+        self, backfill_repo, monkeypatch
+    ):
+        git(backfill_repo, "mv", "docs/plan.md", "docs/roadmap.md")
+        committed_on(monkeypatch, backfill_repo, "2026-05-01")
+
+        main(["backfill"], today=TODAY)
+
+        assert "date_created: 2026-03-01\n" in read(backfill_repo, "docs/roadmap.md")
+
+    def test_a_second_run_changes_nothing_and_reports_nothing(
+        self, backfill_repo, capsys
+    ):
+        main(["backfill"], today=TODAY)
+        backfilled = read(backfill_repo, "docs/plan.md")
+        capsys.readouterr()
+
+        assert main(["backfill"], today=TODAY) == 0
+
+        assert read(backfill_repo, "docs/plan.md") == backfilled
+        assert capsys.readouterr().err == ""
+
+    def test_keeps_a_date_the_document_already_has(self, backfill_repo, monkeypatch):
+        dated = a_plan("date_created: 2025-01-05")
+        committed_on(monkeypatch, backfill_repo, "2026-04-01", ("docs/dated.md", dated))
+
+        main(["backfill"], today=TODAY)
+
+        assert read(backfill_repo, "docs/dated.md") == a_plan(
+            "date_created: 2025-01-05", "date_modified: 2026-06-15"
+        )
+
+    def test_given_a_document_with_no_commits_dates_it_today(self, backfill_repo):
+        write(backfill_repo, "docs/new.md", a_plan())
+        git(backfill_repo, "add", "docs/new.md")
+
+        main(["backfill"], today=TODAY)
+
+        assert read(backfill_repo, "docs/new.md") == a_plan(
+            "date_created: 2026-06-15", "date_modified: 2026-06-15"
+        )
+
+    def test_given_a_document_with_no_frontmatter_adds_a_block(
+        self, backfill_repo, monkeypatch
+    ):
+        committed_on(
+            monkeypatch, backfill_repo, "2026-04-01", ("docs/bare.md", "# Bare\n")
+        )
+
+        main(["backfill"], today=TODAY)
+
+        assert read(backfill_repo, "docs/bare.md") == (
+            "---\ndate_created: 2026-04-01\ndate_modified: 2026-06-15\n---\n# Bare\n"
+        )
+
+    def test_given_a_reviewed_document_adds_last_reviewed_never(
+        self, backfill_repo, monkeypatch
+    ):
+        active = "---\ntype: policy\nstatus: Active\n---\n# Leave\n"
+        committed_on(monkeypatch, backfill_repo, "2026-04-01", ("leave.md", active))
+
+        main(["backfill"], today=TODAY)
+
+        assert "last_reviewed: never\n" in read(backfill_repo, "leave.md")
+
+    def test_given_a_document_not_yet_reviewed_adds_no_last_reviewed(
+        self, backfill_repo, monkeypatch
+    ):
+        draft = "---\ntype: policy\nstatus: Draft\n---\n# Leave\n"
+        committed_on(monkeypatch, backfill_repo, "2026-04-01", ("leave.md", draft))
+
+        main(["backfill"], today=TODAY)
+
+        assert "last_reviewed" not in read(backfill_repo, "leave.md")
+
+    def test_given_paths_backfills_only_those(self, backfill_repo, monkeypatch):
+        committed_on(
+            monkeypatch, backfill_repo, "2026-04-01", ("docs/other.md", a_plan())
+        )
+
+        main(["backfill", "docs/other.md"], today=TODAY)
+
+        assert read(backfill_repo, "docs/plan.md") == a_plan()
+        assert "date_created: 2026-04-01\n" in read(backfill_repo, "docs/other.md")
+
+    def test_leaves_a_file_that_is_not_a_document(self, backfill_repo, monkeypatch):
+        committed_on(monkeypatch, backfill_repo, "2026-04-01", ("notes.txt", a_plan()))
+
+        main(["backfill"], today=TODAY)
+
+        assert read(backfill_repo, "notes.txt") == a_plan()
+
+    def test_keeps_a_byte_order_mark(self, backfill_repo, monkeypatch):
+        committed_on(
+            monkeypatch, backfill_repo, "2026-04-01", ("docs/bom.md", BOM + a_plan())
+        )
+
+        main(["backfill"], today=TODAY)
+
+        assert read(backfill_repo, "docs/bom.md") == BOM + a_plan(
+            "date_created: 2026-04-01", "date_modified: 2026-06-15"
+        )
+
+    def test_with_diff_prints_what_it_would_add_writes_nothing_and_exits_1(
+        self, backfill_repo, capsys
+    ):
+        assert main(["backfill", "--diff"], today=TODAY) == 1
+
+        assert capsys.readouterr().out == (
+            "--- docs/plan.md\n+++ docs/plan.md\n@@ -1,4 +1,6 @@\n"
+            " ---\n type: plan\n+date_created: 2026-03-01\n"
+            "+date_modified: 2026-06-15\n ---\n # Plan\n"
+        )
+        assert read(backfill_repo, "docs/plan.md") == a_plan()
+
+    def test_with_diff_and_nothing_to_add_prints_nothing_and_exits_0(
+        self, backfill_repo, capsys
+    ):
+        main(["backfill"], today=TODAY)
+        capsys.readouterr()
+
+        assert main(["backfill", "--diff"], today=TODAY) == 0
+
+        assert capsys.readouterr().out == ""
+
+    def test_given_a_document_a_shallow_clone_cannot_date_leaves_it_and_exits_1(
+        self, backfill_repo, monkeypatch, capsys
+    ):
+        committed_on(
+            monkeypatch, backfill_repo, "2026-04-01", ("docs/other.md", a_plan())
+        )
+        monkeypatch.setattr(
+            "doclife.cli.added_dates",
+            lambda root: {
+                "doclife.toml": None,
+                "docs/plan.md": None,
+                "docs/other.md": date(2026, 4, 1),
+            },
+        )
+
+        assert main(["backfill"], today=TODAY) == 1
+
+        assert read(backfill_repo, "docs/plan.md") == a_plan()
+        assert "date_created: 2026-04-01\n" in read(backfill_repo, "docs/other.md")
+        err = capsys.readouterr().err
+        assert "docs/plan.md" in err
+        assert "fetch-depth: 0" in err
+
+
+class TestBackfillWhenOnlyTheBodyCounts:
+    """With modified-on = "body", date_modified is when the body last
+    changed (#28, #44)."""
+
+    @pytest.fixture
+    def history(self, git_repo, monkeypatch):
+        """A plan added on 2026-03-01, its body changed on 2026-04-01 and its
+        frontmatter on 2026-05-01."""
+        write(git_repo, "doclife.toml", BODY_ONLY)
+        committed_on(monkeypatch, git_repo, "2026-03-01", ("plan.md", a_plan()))
+        committed_on(
+            monkeypatch, git_repo, "2026-04-01", ("plan.md", a_plan() + "More.\n")
+        )
+        changed = a_plan("owner: sam") + "More.\n"
+        committed_on(monkeypatch, git_repo, "2026-05-01", ("plan.md", changed))
+        return git_repo
+
+    def test_dates_date_modified_from_the_last_commit_that_changed_the_body(
+        self, history
+    ):
+        main(["backfill"], today=TODAY)
+
+        assert (
+            read(history, "plan.md")
+            == a_plan(
+                "owner: sam", "date_created: 2026-03-01", "date_modified: 2026-04-01"
+            )
+            + "More.\n"
+        )
+
+    def test_given_a_body_change_not_yet_committed_dates_it_today(self, history):
+        write(history, "plan.md", a_plan("owner: sam") + "Even more.\n")
+
+        main(["backfill"], today=TODAY)
+
+        assert "date_modified: 2026-06-15\n" in read(history, "plan.md")

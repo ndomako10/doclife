@@ -29,6 +29,45 @@ def last_commit_dates(root: Path) -> dict[str, date | None]:
     names outside ASCII come back as they are. None for a file whose last
     commit is a shallow clone's boundary: git can't know its date.
     """
+    dates: dict[str, date | None] = {}
+    current: date | None = None
+    for line in _dated_log(root, "--name-only").splitlines():
+        if line.startswith(COMMIT_MARK):
+            current = _commit_date(line)
+        elif line:  # a path; the log starts with a commit line
+            dates.setdefault(line, current)  # newest first, so the first wins
+    return dates
+
+
+def added_dates(root: Path) -> dict[str, date | None]:
+    """When each file there now was added, by its path from root, followed
+    back across renames (#44): one git log over the whole history, oldest
+    first. None for a file a shallow clone's boundary commit adds, as git
+    can't know when; a file with no commits is left out."""
+    added: dict[str, date | None] = {}
+    current: date | None = None
+    # --topo-order, so a parent always comes before its children
+    log = _dated_log(root, "--reverse", "--topo-order", "--name-status", "-M")
+    for line in log.splitlines():
+        if line.startswith(COMMIT_MARK):
+            current = _commit_date(line)
+        elif line:
+            # "A<TAB>path" where it was added, "D<TAB>path" where deleted,
+            # "R<score><TAB>old<TAB>new" for a rename.
+            status, *names = line.split("\t")
+            if status == "A":
+                added[names[0]] = current
+            elif status == "D":
+                added.pop(names[0], None)
+            elif status.startswith("R"):
+                added[names[1]] = added.pop(names[0], current)
+    return added
+
+
+def _dated_log(root: Path, *options: str) -> str:
+    """git log with each commit's date line and the paths it changed, from
+    root and unquoted; empty before a repo's first commit, when git log
+    fails and no file has a commit date yet (#33)."""
     command = [
         "git",
         "-c",
@@ -36,28 +75,23 @@ def last_commit_dates(root: Path) -> dict[str, date | None]:
         "log",
         f"--format={COMMIT_MARK}%as%x09%D",
         "--decorate-refs-exclude=*",  # so a branch can't be named grafted
-        "--name-only",
         "--relative",  # from root, not the repo's top folder
+        *options,
     ]
     try:
-        log = _git(command, root)
+        return _git(command, root)
     except GitError:
-        # git log fails before a repo's first commit, when no file has a
-        # commit date yet (#33).
         head = ["git", "rev-parse", "--verify", "--quiet", "HEAD"]
         if _git(head, root, missing_ok=True):
             raise
-        return {}
-    dates: dict[str, date | None] = {}
-    current: date | None = None
-    for line in log.splitlines():
-        if line.startswith(COMMIT_MARK):
-            day, _, decorations = line[1:].partition("\t")
-            boundary = SHALLOW_BOUNDARY in decorations.split(", ")
-            current = None if boundary else date.fromisoformat(day)
-        elif line:  # a path; the log starts with a commit line
-            dates.setdefault(line, current)  # newest first, so the first wins
-    return dates
+        return ""
+
+
+def _commit_date(line: str) -> date | None:
+    """The date on a commit line, or None for a shallow clone's boundary."""
+    day, _, decorations = line[1:].partition("\t")
+    boundary = SHALLOW_BOUNDARY in decorations.split(", ")
+    return None if boundary else date.fromisoformat(day)
 
 
 def tracked_files(root: Path) -> list[str]:

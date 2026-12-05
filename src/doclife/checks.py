@@ -7,6 +7,7 @@ from pathlib import Path
 from doclife.frontmatter import (
     CREATED,
     MODIFIED,
+    REVIEW_NEVER,
     REVIEWED,
     STATUS,
     Field,
@@ -36,7 +37,6 @@ from doclife.rules import (
 from doclife.settings import ANY_CHANGE, BODY_CHANGE, Place, Settings, TypeRules
 
 FIXED_DATES = (CREATED, MODIFIED)  # every document has both
-REVIEW_NEVER = "never"  # last_reviewed for a document not yet reviewed
 # date.fromisoformat alone also takes 20260105 and, from 3.11, more forms.
 
 

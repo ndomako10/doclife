@@ -9,6 +9,7 @@ import pytest
 
 from doclife.git import (
     GitError,
+    added_dates,
     committed_texts,
     file_history,
     files_on_branches,
@@ -425,3 +426,101 @@ class TestCommittedTexts:
         (git_repo / "a.md").write_text("a\n", encoding="utf-8")
 
         assert committed_texts(git_repo, ["a.md"]) == {"a.md": None}
+
+
+class TestAddedDates:
+    """Real git: when each file was added, followed across renames, for
+    backfilling date_created (#44)."""
+
+    def test_given_files_added_on_different_days_gives_each_its_own(
+        self, git_repo, monkeypatch
+    ):
+        commit_on(monkeypatch, git_repo, "2026-03-01", {"a.md": "a\n"})
+        commit_on(monkeypatch, git_repo, "2026-04-01", {"b.md": "b\n"})
+        commit_on(monkeypatch, git_repo, "2026-05-01", {"a.md": "changed\n"})
+
+        assert added_dates(git_repo) == {
+            "a.md": date(2026, 3, 1),
+            "b.md": date(2026, 4, 1),
+        }
+
+    def test_given_a_renamed_file_gives_the_date_its_old_name_was_added(
+        self, git_repo, monkeypatch
+    ):
+        commit_on(monkeypatch, git_repo, "2026-03-01", {"a.md": "kept\n"})
+        git(git_repo, "mv", "a.md", "plans.md")
+        commit_on(monkeypatch, git_repo, "2026-05-01", {})
+
+        assert added_dates(git_repo) == {"plans.md": date(2026, 3, 1)}
+
+    def test_given_a_file_renamed_twice_follows_it_to_the_first_name(
+        self, git_repo, monkeypatch
+    ):
+        commit_on(monkeypatch, git_repo, "2026-03-01", {"a.md": "kept\n"})
+        git(git_repo, "mv", "a.md", "b.md")
+        commit_on(monkeypatch, git_repo, "2026-04-01", {})
+        git(git_repo, "mv", "b.md", "c.md")
+        commit_on(monkeypatch, git_repo, "2026-05-01", {})
+
+        assert added_dates(git_repo) == {"c.md": date(2026, 3, 1)}
+
+    def test_given_a_file_deleted_and_added_again_gives_the_later_add(
+        self, git_repo, monkeypatch
+    ):
+        commit_on(monkeypatch, git_repo, "2026-03-01", {"a.md": "a\n", "b.md": "b\n"})
+        git(git_repo, "rm", "-q", "a.md")
+        commit_on(monkeypatch, git_repo, "2026-04-01", {})
+        commit_on(monkeypatch, git_repo, "2026-05-01", {"a.md": "new\n"})
+
+        assert added_dates(git_repo)["a.md"] == date(2026, 5, 1)
+
+    def test_given_a_file_added_on_a_merged_branch_gives_the_branch_commits_date(
+        self, git_repo, monkeypatch
+    ):
+        commit_on(monkeypatch, git_repo, "2026-03-01", {"a.md": "a\n"})
+        git(git_repo, "checkout", "-q", "-b", "side")
+        commit_on(monkeypatch, git_repo, "2026-04-01", {"b.md": "b\n"})
+        git(git_repo, "checkout", "-q", "-")
+        commit_on(monkeypatch, git_repo, "2026-05-01", {"c.md": "c\n"})
+        git(git_repo, "merge", "-q", "--no-edit", "side")
+
+        assert added_dates(git_repo)["b.md"] == date(2026, 4, 1)
+
+    def test_given_a_deleted_file_leaves_it_out(self, git_repo, monkeypatch):
+        commit_on(monkeypatch, git_repo, "2026-03-01", {"a.md": "a\n", "b.md": "b\n"})
+        git(git_repo, "rm", "-q", "b.md")
+        commit_on(monkeypatch, git_repo, "2026-04-01", {})
+
+        assert added_dates(git_repo) == {"a.md": date(2026, 3, 1)}
+
+    def test_given_a_file_with_no_commits_leaves_it_out(self, git_repo, monkeypatch):
+        commit_on(monkeypatch, git_repo, "2026-03-01", {"a.md": "a\n"})
+        (git_repo / "new.md").write_text("new\n", encoding="utf-8")
+        git(git_repo, "add", "new.md")
+
+        assert added_dates(git_repo) == {"a.md": date(2026, 3, 1)}
+
+    def test_from_a_subfolder_gives_paths_from_there(self, git_repo, monkeypatch):
+        commit_on(
+            monkeypatch, git_repo, "2026-03-01", {"cfg/a.md": "a\n", "top.md": "t\n"}
+        )
+
+        assert added_dates(git_repo / "cfg") == {"a.md": date(2026, 3, 1)}
+
+    def test_before_the_first_commit_returns_nothing(self, git_repo):
+        assert added_dates(git_repo) == {}
+
+    def test_in_a_shallow_clone_a_file_added_at_the_boundary_has_no_date(
+        self, git_repo, monkeypatch, tmp_path_factory
+    ):
+        commit_on(monkeypatch, git_repo, "2026-03-01", {"a.md": "a\n"})
+        commit_on(monkeypatch, git_repo, "2026-04-01", {"b.md": "b\n"})
+        commit_on(monkeypatch, git_repo, "2026-05-01", {"c.md": "c\n"})
+        into = tmp_path_factory.mktemp("clone")
+        git(into, "clone", "-q", "--depth=2", git_repo.as_uri(), "shallow")
+
+        assert added_dates(into / "shallow") == {
+            "a.md": None,
+            "b.md": None,
+            "c.md": date(2026, 5, 1),
+        }

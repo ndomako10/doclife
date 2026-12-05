@@ -17,6 +17,7 @@ SELECTOR_SEPARATOR = re.compile(r"[,\s]+")
 # The fields doclife reads and writes, named here only (ADR-010).
 CREATED, MODIFIED = "date_created", "date_modified"
 REVIEWED = "last_reviewed"
+REVIEW_NEVER = "never"  # last_reviewed for a document not yet reviewed
 STATUS = "status"
 
 

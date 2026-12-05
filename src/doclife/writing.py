@@ -1,0 +1,87 @@
+"""Writing date fields into a document, keeping its line endings and any
+byte order mark, for stamp and backfill (ADR-008)."""
+
+import codecs
+from collections.abc import Mapping
+from pathlib import Path
+
+from doclife.frontmatter import (
+    CREATED,
+    DELIMITER,
+    MODIFIED,
+    REVIEWED,
+    parse_frontmatter,
+)
+
+# The order date fields go in: a new one goes after the nearest earlier one
+# the document has, else before the nearest later one, else last.
+DATE_ORDER = (CREATED, MODIFIED, REVIEWED)
+
+
+def set_fields(text: str, values: Mapping[str, str]) -> str | None:
+    """The text with each date field in values set, in order, or None when
+    there's nothing to change: no frontmatter, or already those values."""
+    changed = text
+    for key, value in values.items():
+        changed = _set_field(changed, key, value) or changed
+    return None if changed == text else changed
+
+
+def _set_field(text: str, key: str, value: str) -> str | None:
+    """The text with one date field, a DATE_ORDER key, set in place or
+    inserted, or None when there's nothing to change."""
+    fields = parse_frontmatter(text)
+    if fields is None:
+        return None
+    current = fields.get(key)
+    if current is not None and current.value == value:
+        return None
+
+    lines = text.splitlines(keepends=True)
+    entry = f"{key}: {value}"
+    if current is not None:
+        index = current.line - 1
+        lines[index] = entry + _ending(lines[index])
+    else:
+        lines.insert(_insert_at(lines, fields, key), entry + _ending(lines[0]))
+    return "".join(lines)
+
+
+def _insert_at(lines: list[str], fields: Mapping, key: str) -> int:
+    """The index of the line a new date field goes before."""
+    at = DATE_ORDER.index(key)
+    for earlier in reversed(DATE_ORDER[:at]):
+        if earlier in fields:
+            return fields[earlier].line  # the line after it, counted from 0
+    for later in DATE_ORDER[at + 1 :]:
+        if later in fields:
+            return fields[later].line - 1
+    return next(i for i, line in enumerate(lines[1:], 1) if line.strip() == DELIMITER)
+
+
+def new_block(text: str, values: Mapping[str, str]) -> str:
+    """The text with a frontmatter block holding values put before it, in
+    the text's own line endings."""
+    lines = text.splitlines(keepends=True)
+    newline = (_ending(lines[0]) if lines else "") or "\n"
+    entries = "".join(f"{key}: {value}{newline}" for key, value in values.items())
+    return f"{DELIMITER}{newline}{entries}{DELIMITER}{newline}{text}"
+
+
+def _ending(line: str) -> str:
+    """The line's own ending: \\n, \\r\\n, or none on a last line."""
+    return line[len(line.rstrip("\r\n")) :]
+
+
+def read_file(path: Path) -> str:
+    """The file's text, less any byte order mark, with its line endings as
+    they are."""
+    return path.read_bytes().decode("utf-8-sig")
+
+
+def write_file(path: Path, text: str) -> None:
+    """Write the text over the file, keeping a byte order mark if the file
+    has one, and not adding one if it doesn't."""
+    with path.open("rb") as file:
+        bom = file.read(len(codecs.BOM_UTF8)) == codecs.BOM_UTF8
+    path.write_bytes(text.encode("utf-8-sig" if bom else "utf-8"))

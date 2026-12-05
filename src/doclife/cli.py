@@ -1,24 +1,29 @@
 """Command line entry point (ADR-002)."""
 
 import argparse
+import difflib
 import sys
 from collections.abc import Iterable, Sequence
 from datetime import date
 from importlib.metadata import version
 from pathlib import Path
 
+from doclife.backfill import backfill_text, fields_to_add
 from doclife.check import check_documents, parse_documents
 from doclife.files import is_document
 from doclife.frontmatter import (
+    CREATED,
     MODIFIED,
     REVIEWED,
     STATUS,
+    body,
     field_value,
     parse_date,
     parse_frontmatter,
 )
 from doclife.git import (
     GitError,
+    added_dates,
     committed_texts,
     file_history,
     files_on_branches,
@@ -44,9 +49,10 @@ from doclife.settings import (
     load_settings,
 )
 from doclife.stamp import fields_to_stamp, stamp_file
+from doclife.writing import read_file, write_file
 
 EXIT_OK = 0
-EXIT_FOUND = 1  # problems found, or documents due for review
+EXIT_FOUND = 1  # problems found, documents due for review, or dates to add
 EXIT_ERROR = 2  # doclife couldn't run; argparse uses 2 for usage errors too
 
 
@@ -91,6 +97,17 @@ def main(argv: Sequence[str] | None = None, *, today: date | None = None) -> int
         help="set date_modified to today in the given documents",
     )
     stamp.add_argument("paths", nargs="+", type=Path, metavar="PATH")
+    backfill = commands.add_parser(
+        "backfill",
+        parents=[configured],
+        help="add the date fields documents are missing, from git history",
+    )
+    backfill.add_argument("paths", nargs="*", type=Path, metavar="PATH")
+    backfill.add_argument(
+        "--diff",
+        action="store_true",
+        help="print what it would add and write nothing; exits 1 if anything",
+    )
     review = commands.add_parser(
         "review-due",
         parents=[configured],
@@ -134,6 +151,8 @@ def main(argv: Sequence[str] | None = None, *, today: date | None = None) -> int
             return _check(args.paths, settings, root, today, args.output_format)
         if args.command == "stamp":
             return _stamp(args.paths, settings, root, today)
+        if args.command == "backfill":
+            return _backfill(args.paths, settings, root, today, args.diff)
         if args.command == "list":
             return _list(args.paths, settings, root, args.output_format)
         if args.command == "next-id":
@@ -254,9 +273,14 @@ def _body_changes(
         day = parse_date(modified.value) if modified else None
         if day and committed.get(name) and day < committed[name]:
             behind.append(name)
+    return _last_body_changes(root, behind)
+
+
+def _last_body_changes(root: Path, names: list[str]) -> dict[str, date | None]:
+    """When each document's body last changed, from its history in git."""
     return {
         name: last_body_change(versions)
-        for name, versions in file_history(root, behind).items()
+        for name, versions in file_history(root, names).items()
     }
 
 
@@ -285,6 +309,68 @@ def _stamp(paths: list[Path], settings: Settings, root: Path, today: date) -> in
                 file=sys.stderr,
             )
     return EXIT_OK
+
+
+def _backfill(
+    paths: list[Path], settings: Settings, root: Path, today: date, diff: bool
+) -> int:
+    """Add the date fields each document is missing, from when git says it
+    was added and last changed; with diff, print them and write nothing.
+    git is asked only about documents missing a date."""
+    if paths:
+        texts = {
+            name: _read(root, name)
+            for _, name in _given_documents(paths, settings, root)
+        }
+    else:
+        texts = _documents(root, settings, tracked_files(root))
+    documents = parse_documents(texts, settings)
+    missing = {
+        key: [n for n, d in documents.items() if field_value(d.fields, key) is None]
+        for key in (CREATED, MODIFIED)
+    }
+    created = added_dates(root) if missing[CREATED] else {}
+    modified = {}
+    if settings.modified_on == BODY_CHANGE and missing[MODIFIED]:
+        at_head = committed_texts(root, missing[MODIFIED])
+        unchanged = [
+            name
+            for name, text in at_head.items()
+            if text is not None and body(text) == body(texts[name])
+        ]
+        modified = _last_body_changes(root, unchanged)
+    filled, undated = {}, []
+    for name, document in documents.items():
+        # A document with no commits, or a body changed since, gets today.
+        values = fields_to_add(
+            document, settings, created.get(name, today), modified.get(name, today)
+        )
+        if values is None:
+            undated.append(name)
+        elif (text := backfill_text(texts[name], values)) is not None:
+            filled[name] = text, values
+    for name in undated:
+        print(
+            f"{shown(root, name)}: not backfilled: no commit date in a shallow"
+            " clone; fetch the full history (fetch-depth: 0) to date it",
+            file=sys.stderr,
+        )
+    for name, (text, values) in filled.items():
+        shown_as = shown(root, name)
+        if diff:
+            sys.stdout.writelines(
+                difflib.unified_diff(
+                    texts[name].splitlines(keepends=True),
+                    text.splitlines(keepends=True),
+                    shown_as,
+                    shown_as,
+                )
+            )
+            continue
+        write_file(root / name, text)
+        for key, value in values.items():
+            print(f"{shown_as}: {key} {value}", file=sys.stderr)
+    return EXIT_FOUND if undated or (diff and filled) else EXIT_OK
 
 
 def _review_due(settings: Settings, root: Path, today: date, exit_zero: bool) -> int:
@@ -344,4 +430,4 @@ def _read_indexes(root: Path, wanted: set[str], listed: list[str]) -> dict[str, 
 
 
 def _read(root: Path, name: str) -> str:
-    return (root / name).read_text("utf-8-sig")  # drops a byte order mark
+    return read_file(root / name)
