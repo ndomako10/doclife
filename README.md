@@ -119,6 +119,26 @@ Before 0.3.0, every numbered type's H1 had to start with its id;
 `title = "ADR-NNN*"` keeps that check. The pattern is in
 [ADR-009](docs/ADRs/ADR-009-a-types-h1-in-its-body-table.md).
 
+A type's id can also be held in a frontmatter field, and read from a
+folder rather than the file name:
+
+```toml
+[types.kb]
+id = "KB-NNNN"
+id-field = "doc_id"          # doc_id: KB-0012 in KB-0012-printer-setup.md
+
+[types.plan]
+id = "NNN"
+id-in = "folder"             # plans/014-new-network/README.md
+name = "NNN-*"               # the folder's name
+id-field = "plan"            # plan: 14; an id with no prefix is a number
+```
+
+DL510 reports a field that doesn't hold the id. With `id-in = "folder"`,
+`name` and the type's `index` use the folder's name, and each folder holds
+one document of the type. See
+[ADR-005](docs/ADRs/ADR-005-file-name-patterns-for-a-type.md).
+
 A type's `statuses` use the same patterns, matched whole:
 `statuses = ["Draft", "Active", "Retired*"]` allows `Retired: use the
 new runbook` but not `Active (2026-12-04)`. Before 0.3.0, a status had
