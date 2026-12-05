@@ -4,13 +4,13 @@ project: doclife
 tags: [cli, diagnostics, exit-codes, rule-codes, output-format]
 date_created: 2026-12-01
 date_modified: 2026-12-05
-status: Accepted
+status: Provisional
 ---
 
 # ADR-002: Behave Like Git and Linters on the Command Line
 
 ## Status
-Accepted (2026-12-05)
+Provisional (reopened for #44)
 
 ## Context
 
@@ -60,6 +60,29 @@ where each kind of output goes, below.
   `ruff rule` does: a Markdown page saying what the rule checks, why, an
   example, how to fix it and how to switch it off. It reads no settings,
   so it works outside a repo. `--version` stays a top-level flag.
+- **`backfill` adds the dates a document is missing, from git history**
+  (#44). `doclife backfill [--diff] [PATH...]` covers the documents named,
+  or every tracked one, and adds only fields that aren't there: it never
+  changes a value, so a second run changes nothing. A document with no
+  frontmatter gets a block. It writes only the date fields (ADR-008), and
+  keeps line endings and a byte order mark, as `stamp` does. The dates:
+  - `date_created`: the date of the commit that added the file, following
+    renames. One `git log` over the whole history finds every file's,
+    rather than one `git log --follow` per file.
+  - `date_modified`: today, or with `modified-on = "body"` the last commit
+    that changed the body (ADR-005).
+  - `last_reviewed`: `never`, only in a document that's reviewed
+    (ADR-010).
+  - A file with no commit yet: today for both dates.
+  - A file added by a shallow clone's boundary commit has no date git can
+    know. If it needs one, it's reported on stderr and left as it is.
+
+  git is asked only about documents missing a date, so a run over a repo
+  that has them all reads no history.
+
+  Each field added is reported on stderr, as `stamp` reports
+  (`docs/a.md: date_created 2026-01-05`). `--diff` prints a unified diff
+  on stdout and writes nothing, as ruff's does.
 - **Run from anywhere in the repo.** Settings are found as ADR-001 says;
   `--config PATH` names a file instead, on each command that reads
   settings (`check --config PATH`, as ruff takes it). Paths in a file named
@@ -130,6 +153,9 @@ where each kind of output goes, below.
   exits 2 for those). `stamp` exits 0 when it ran, whether or not it
   changed a file; pre-commit already fails a run in which a hook modified
   files.
+  `backfill` exits 0 when it ran, as `stamp` does, and 1 when it
+  couldn't date a file in a shallow clone, or with `--diff` when it would
+  change one, so CI can require that nothing is missing.
   `review-due` exits 1 when any document is due, so a scheduled CI job
   fails and notifies someone; `--exit-zero` lists them and exits 0, as
   ruff's flag does, for a person running it by hand. It still exits 2
@@ -193,6 +219,18 @@ None.
   nothing until its checkout is changed costs more than one that checks
   DL304 only where git knows the date. The pre-commit hook, run with
   the full history, still checks every date.
+- **Backfilling with an option on `stamp`** (`stamp --backfill`).
+  Turned down: `stamp` sets today's date in the files it's given, on
+  every commit; `backfill` reads history once, across a whole repo, and
+  never changes a value. One command doing both needs each option to say
+  which it means.
+- **`--dry-run` or `-n`, as git and rsync have**, listing what would
+  change. Turned down for `--diff`: the diff shows each line it would
+  add, and ruff and black users know the flag and its exit code.
+- **`git log --follow` per file** for created dates, as `file_history`
+  runs for `modified-on = "body"`. Turned down: one process per document,
+  each walking the whole history, where one pass over the history dates
+  them all. `--follow` also takes a single path.
 
 ## Consequences
 
@@ -237,3 +275,6 @@ None.
 - 2026-12-05: reopened to Provisional for #49: `stamp` also sets
   `last_reviewed` when a document becomes reviewable (ADR-010).
 - 2026-12-05: accepted again.
+- 2026-12-05: reopened to Provisional for #44: `doclife backfill` adds
+  the date fields a document is missing, from git history, with `--diff`
+  to show what it would add.
