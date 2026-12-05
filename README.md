@@ -30,7 +30,9 @@ your results
 - Stamps `date_modified` on commit, and fails when a document's date is
   older than its last commit.
 - Lists documents whose `last_reviewed` is `never` or older than a set
-  period, for policies, runbooks and other documents that go stale.
+  period, for policies, runbooks and other documents that go stale, and
+  only in the statuses a repo reviews: not a draft, not a retired policy.
+  Moving a document into a reviewed status records a review.
 - Checks numbered documents such as Architecture Decision Records: ids,
   statuses and the index, and that a status such as `Superseded by
   ADR-007` names a document that exists.
@@ -69,7 +71,7 @@ last_reviewed: never
 ```
 
 Every document has a `type`, `date_created` and `date_modified`, as
-`YYYY-MM-DD` dates. A type that's reviewed also needs `last_reviewed`: a
+`YYYY-MM-DD` dates. A reviewed document also needs `last_reviewed`: a
 date, or `never`. doclife reads the frontmatter's simple `key: value`
 lines; it isn't a YAML parser.
 
@@ -122,6 +124,29 @@ A type's `statuses` use the same patterns, matched whole:
 new runbook` but not `Active (2026-12-04)`. Before 0.3.0, a status had
 only to start with an entry; ending the entry with `*` keeps that.
 
+A type's `review` covers each of its statuses, unless the status's own
+table says otherwise, and a type can set its own period:
+
+```toml
+[types.runbook]
+review = true
+review-after-days = 90       # over the repo's 365
+statuses = ["Draft", "Active", "Retired*"]
+
+[types.runbook.status.Draft] # a statuses entry, exactly
+review = false
+
+[types.runbook.status."Retired*"]
+review = false
+```
+
+A runbook in Draft or Retired isn't due for review and needs no
+`last_reviewed`. When a commit moves it to Active, `stamp` sets
+`last_reviewed` to today: making it active is someone vouching for it.
+A status that matches no entry is reported (DL504) and nothing more.
+Why it works this way is in
+[ADR-010](docs/ADRs/ADR-010-a-documents-lifecycle-state.md).
+
 The full format,
 with labels, numbered types, statuses, indexes and switching rules off,
 is in [ADR-001](docs/ADRs/ADR-001-settings-in-a-doclife-toml.md); a
@@ -136,10 +161,10 @@ status that must name another document, such as
 | Command | What it does |
 |---|---|
 | `doclife check [PATH...]` | Reports problems in the given documents, or in every tracked one. `--output-format text\|json\|github` |
-| `doclife stamp PATH...` | Sets `date_modified` to today in the given documents. |
+| `doclife stamp PATH...` | Sets `date_modified` to today in the given documents, and `last_reviewed` in each one a change makes reviewed. |
 | `doclife review-due` | Lists documents due for review. `--exit-zero` to report without failing. |
 | `doclife next-id TYPE` | Prints the next free id for a numbered type, such as `ADR-012`. |
-| `doclife list [PATH...]` | Lists each document's type, label and id, for other tools. `--output-format text\|json` |
+| `doclife list [PATH...]` | Lists each document's type, label, id, status and whether it's reviewed, for other tools. `--output-format text\|json` |
 | `doclife rule CODE\|NAME` | Explains a rule, such as `doclife rule DL304` or `doclife rule modified-before-commit`. |
 
 Each exits 0 when all is well, 1 when it finds problems or documents due
@@ -155,14 +180,15 @@ taken.
 
 `list` describes and never judges: it exits 0 unless it can't run. Each
 document gets the values doclife works out for it: its type, its own or
-the one its place supplies; its label, the place's or its own; and its id
-from the file name. A document with no frontmatter still gets what its
+the one its place supplies; its label, the place's or its own; its id
+from the file name; its status; and whether it's reviewed, `null` when
+doclife can't tell. A document with no frontmatter still gets what its
 place supplies. Text is one tab-separated line per document, with `-` for
 a value that isn't set:
 
 ```text
-docs/ADRs/ADR-001-retry.md	adr	public	ADR-001
-docs/runbooks/restore.md	runbook	internal	-
+docs/ADRs/ADR-001-retry.md	adr	public	ADR-001	Accepted	no
+docs/runbooks/restore.md	runbook	internal	-	Active	yes
 ```
 
 The json puts the label values, lowest first, beside the documents, so a
