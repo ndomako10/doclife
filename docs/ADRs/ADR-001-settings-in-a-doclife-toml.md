@@ -4,13 +4,13 @@ project: doclife
 tags: [settings, configuration, toml]
 date_created: 2026-11-27
 date_modified: 2026-12-05
-status: Accepted
+status: Provisional
 ---
 
 # ADR-001: Each Repo's Rules in a `doclife.toml`
 
 ## Status
-Accepted (2026-12-05)
+Provisional (reopened for #56)
 
 ## Context
 
@@ -48,7 +48,9 @@ with `tomllib` from the standard library.
   its first H1 and the index that lists it. It doesn't follow links
   between documents or paths named elsewhere in the repo: links are a link
   checker's job, such as lychee's, or a repo's own tooling's. Rules that
-  need links are out of scope.
+  need links are out of scope. A `folder-index` reads the links in index
+  files only to find which documents they list, never to check where
+  they lead.
 - **No file is an error, not a set of defaults.** A repo that hasn't said
   what its rules are gets a message saying so, not a check against rules it
   never chose.
@@ -111,6 +113,26 @@ with `tomllib` from the standard library.
   for any text (ADR-006), and an id named in a status must exist.
   `index` names a file that lists every document of the type, and needs
   an `id`.
+- **A type's documents can be indexed folder by folder** instead
+  ([#56](https://github.com/ndomako10/doclife/issues/56)).
+  `folder-index = "README.md"` names the index file: each document is
+  listed by the one in its own folder, or the nearest one above it. A
+  document that is itself a folder's index file is listed by the nearest
+  one above its folder, and the topmost is listed by none. A type sets
+  `index` or `folder-index`, not both, and needs no `id` for it.
+  - **Listed means linked.** An inline link or a reference definition
+    whose target, read from the index file's folder, less any `#anchor`
+    and with `%` escapes decoded, is the document's path. A link to a
+    folder is a link to its index file. A name alone doesn't count, since
+    names such as `design.md` repeat from folder to folder. `index` keeps
+    looking for the file name anywhere in its text.
+  - **DL506 reports a document no index file lists,** and one with no
+    index file in its folder or above.
+- **DL506 gives the line to add,** for either kind of index:
+  `- [ADR-003: Cache](ADR-003-cache.md)`. The link text is the document's
+  first H1, or its file name when it has none, with brackets and
+  backslashes escaped; the target is its path from the index file's
+  folder, URL-quoted. doclife never writes it (ADR-008).
 - **`modified-on` says what moves `date_modified`,** for the whole repo
   ([#28](https://github.com/ndomako10/doclife/issues/28)). `"any"`, the
   default, is how doclife has always worked: any change to the file.
@@ -177,6 +199,9 @@ id = "ADR-NNN"                    # file names start with it, such as ADR-001-re
 statuses = ["Proposed", "Accepted", "Rejected", "Superseded by ADR-NNN*"]
 index = "docs/ADRs/README.md"     # lists every ADR
 
+[types.runbook]
+folder-index = "README.md"        # each folder's README.md lists its runbooks
+
 [per-file-ignores]
 "docs/archive/**" = ["DL3", "DL4"] # a code, a name or a group
 ```
@@ -237,6 +262,11 @@ None.
   where the frontmatter ended in each version.
 - **A rename as a new file** under `"body"`. Simpler, but moving
   documents into folders would reset every date it moved.
+- **`index = "nearest"`** for a folder-by-folder index. One key, but a
+  keyword would share its values with file paths.
+- **Finding a document's name anywhere in a folder's index,** as `index`
+  does. Simpler, but a name such as `design.md` in one folder's index
+  would count for another folder's `design.md`.
 
 ## Consequences
 
@@ -288,3 +318,5 @@ None.
 - 2026-12-05: reopened to Provisional for #49: a type's `status` tables
   and its own `review-after-days` (ADR-010).
 - 2026-12-05: accepted again.
+- 2026-12-05: reopened to Provisional for #56: `folder-index`, an index
+  file per folder, matched by links; DL506 gives the line to add.
