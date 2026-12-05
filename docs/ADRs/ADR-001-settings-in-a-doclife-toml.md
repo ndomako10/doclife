@@ -10,7 +10,7 @@ status: Provisional
 # ADR-001: Each Repo's Rules in a `doclife.toml`
 
 ## Status
-Provisional (reopened for #56)
+Provisional (reopened for #56 and #54)
 
 ## Context
 
@@ -93,6 +93,21 @@ with `tomllib` from the standard library.
   `fnmatch` lets `*` cross folders and `glob.translate` arrived in 3.13.
 - **A place's label must be one of the label values,** and a place can only
   set one when there's a `[label]` table.
+- **A place can fix other fields' values** (#54), such as
+  `fields = { kind = "server" }` on `assets/servers/**`, where the folder
+  means a value. A document there whose field holds another value is
+  reported (DL206), at the field's line. The place checks the value and
+  doesn't supply it: the field stays written in the document, where other
+  tools read it. A missing field is left to the type's `required` and
+  DL102. Values are strings, and a place's `fields` can't name `type`,
+  which its `types` sets, or the label's field, which its `label` sets,
+  or be empty; each is an error when the settings load.
+- **A place's label stays separate from its fields.** The label is
+  supplied, and a document must leave it out (DL205); a fixed field is
+  written, and checked. One setting with both meanings, or the label
+  moved to the second, would change what existing settings mean. `list`
+  shows the label but not fixed fields: any field can be one, and its
+  value is in the document.
 - **Rules switched off in settings are checked when they load.** `ignore`
   and `per-file-ignores` take rule codes, names and groups (ADR-002); one
   that names no rule is an error, as an unknown key is, since a typo would
@@ -183,6 +198,11 @@ types = ["adr"]                   # no label: the document sets it
 path = "*.md"
 types = ["policy", "plan", "reference"]
 label = "internal"
+
+[[places]]
+path = "assets/servers/**"
+types = ["asset"]
+fields = { kind = "server" }      # each document writes kind: server
 
 [types.policy]
 review = true
@@ -320,3 +340,5 @@ None.
 - 2026-12-05: accepted again.
 - 2026-12-05: reopened to Provisional for #56: `folder-index`, an index
   file per folder, matched by links; DL506 gives the line to add.
+- 2026-12-05: a place's `fields` fix a field's value, checked by DL206,
+  for #54; the label stays separate.
