@@ -162,6 +162,7 @@ status that must name another document, such as
 |---|---|
 | `doclife check [PATH...]` | Reports problems in the given documents, or in every tracked one. `--output-format text\|json\|github` |
 | `doclife stamp PATH...` | Sets `date_modified` to today in the given documents, and `last_reviewed` in each one a change makes reviewed. |
+| `doclife backfill [PATH...]` | Adds the date fields documents are missing, from git history: `date_created` from the commit that added the file, `date_modified` today or from the last body change, and `last_reviewed: never` where reviewed. Never changes a value. `--diff` to see what it would add. |
 | `doclife review-due` | Lists documents due for review. `--exit-zero` to report without failing. |
 | `doclife next-id TYPE` | Prints the next free id for a numbered type, such as `ADR-012`. |
 | `doclife list [PATH...]` | Lists each document's type, label, id, status and whether it's reviewed, for other tools. `--output-format text\|json` |
@@ -169,6 +170,8 @@ status that must name another document, such as
 
 Each exits 0 when all is well, 1 when it finds problems or documents due
 for review, and 2 when it can't run, such as with no `doclife.toml`.
+`backfill` exits 1 when it has a date it can't know in a shallow clone,
+or with `--diff` when it would add anything.
 
 `next-id` gives one more than the highest id in use, never a gap left by a
 deleted document. An id counts as in use in a document of that type in the
