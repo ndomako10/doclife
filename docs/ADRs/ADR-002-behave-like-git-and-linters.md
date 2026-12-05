@@ -4,13 +4,13 @@ project: doclife
 tags: [cli, diagnostics, exit-codes, rule-codes, output-format]
 date_created: 2026-12-01
 date_modified: 2026-12-05
-status: Provisional
+status: Accepted
 ---
 
 # ADR-002: Behave Like Git and Linters on the Command Line
 
 ## Status
-Provisional (reopened for #44)
+Accepted (2026-12-05)
 
 ## Context
 
@@ -292,3 +292,4 @@ None.
   to show what it would add.
 - 2026-12-05: `review-due` gains json and markdown output, with a
   `reason` for each document (#32).
+- 2026-12-05: accepted again.
