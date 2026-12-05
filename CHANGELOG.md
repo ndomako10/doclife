@@ -4,6 +4,20 @@ All notable changes to doclife are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.0] - 2026-12-05
+
+### Added
+
+- **settings:** Modified-on = "body" dates documents by their body
+- **Breaking:** **check:** A type's H1 form, declared in its body table
+- **Breaking:** **check:** Status entries match whole, with * for more text
+- **Breaking:** **review:** Review per status, with a period per type
+- **backfill:** Add the date fields documents are missing, from git
+- **review:** Json and markdown output for review-due
+
+### Fixed
+
+- **check:** A document with no frontmatter keeps the type its place supplies
 ## [0.2.0] - 2026-12-02
 
 ### Added
@@ -44,7 +58,7 @@ All notable changes to doclife are recorded here. The format follows
 - **ids:** Take parsed documents and name what the checks read
 - **check:** Run every check over a repo's documents
 - **cli:** Add the check command
-- **settings:** Spell settings keys in kebab-case
+- **Breaking:** **settings:** Spell settings keys in kebab-case
 - **rules:** Select rules by code, name or group
 - **frontmatter:** Read doclife: ignore comments
 - **settings:** Add ignore and per-file-ignores
