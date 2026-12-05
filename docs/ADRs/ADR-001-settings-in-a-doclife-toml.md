@@ -4,13 +4,13 @@ project: doclife
 tags: [settings, configuration, toml]
 date_created: 2026-11-27
 date_modified: 2026-12-05
-status: Provisional
+status: Accepted
 ---
 
 # ADR-001: Each Repo's Rules in a `doclife.toml`
 
 ## Status
-Provisional (reopened for #56 and #54)
+Accepted (2026-12-05)
 
 ## Context
 
@@ -342,3 +342,4 @@ None.
   file per folder, matched by links; DL506 gives the line to add.
 - 2026-12-05: a place's `fields` fix a field's value, checked by DL206,
   for #54; the label stays separate.
+- 2026-12-05: accepted again.
