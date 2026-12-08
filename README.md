@@ -36,6 +36,8 @@ your results
 - Checks numbered documents such as Architecture Decision Records: ids,
   statuses and the index, and that a status such as `Superseded by
   ADR-007` names a document that exists.
+- Checks that a field naming another document, such as a virtual
+  machine's `host: rack-server-2`, names one that exists.
 - Checks that an index lists each document, such as the README in each
   folder of runbooks, and gives the line to add when one is missing.
 - Checks that a type's file names have one form, such as
@@ -178,6 +180,23 @@ ops/db/restore.md:1:1: DL506 not listed in ops/README.md; add: - [Restore](db/re
 
 A type has `index` or `folder-index`, not both. See
 [ADR-001](docs/ADRs/ADR-001-settings-in-a-doclife-toml.md).
+
+A field can name another document, and the type it names:
+
+```toml
+[types.vm]
+references = { host = "asset" }       # host: rack-server-2
+
+[types.adr]
+references = { supersedes = "adr" }   # supersedes: ADR-003
+```
+
+The value names a document of that type by its id, when the type has
+one, or else by its file name less `.md` (its folder's name with
+`id-in = "folder"`). A value that names no such document is reported
+(DL505), as is a document that names itself (DL511). A field holds one
+reference; lists are #58. See
+[ADR-006](docs/ADRs/ADR-006-references-between-documents-by-id.md).
 
 A type's `statuses` use the same patterns, matched whole:
 `statuses = ["Draft", "Active", "Retired*"]` allows `Retired: use the
