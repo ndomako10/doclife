@@ -11,6 +11,7 @@ from datetime import date
 
 DELIMITER = "---"
 H1 = "# "
+H2 = "## "  # a section heading (ADR-009)
 CODE_FENCE = re.compile(r" {0,3}(`{3,}|~{3,})")  # opens or closes a fenced block
 ISO_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 IGNORE_COMMENT = re.compile(r"#\s*doclife:\s*ignore\s+(.+)")  # ADR-002
@@ -104,6 +105,16 @@ def first_h1(text: str) -> tuple[int, str] | None:
         if line.startswith(H1):
             return number, line[len(H1) :]
     return None
+
+
+def section_headings(text: str) -> list[tuple[int, str]]:
+    """The line number and text, less trailing spaces, of each level-2
+    heading after the frontmatter."""
+    return [
+        (number, line[len(H2) :].rstrip())
+        for number, line in _prose_lines(text)
+        if line.startswith(H2)
+    ]
 
 
 def _prose_lines(text: str) -> Iterator[tuple[int, str]]:

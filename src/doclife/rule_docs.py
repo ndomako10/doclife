@@ -19,6 +19,7 @@ from doclife.rules import (
     MISSING_LABEL,
     MISSING_LAST_REVIEWED,
     MISSING_REFERENCE,
+    MISSING_SECTION,
     MISSING_TYPE,
     MODIFIED_BEFORE_COMMIT,
     NO_FRONTMATTER,
@@ -26,6 +27,7 @@ from doclife.rules import (
     NOT_IN_INDEX,
     PLACE_VALUE_MISMATCH,
     REVIEWED_IN_FUTURE,
+    SECTION_OUT_OF_ORDER,
     SELF_REFERENCE,
     TITLE_ID_MISMATCH,
     TITLE_MISMATCH,
@@ -755,5 +757,56 @@ With `id = "KB-NNNN"` and `id-field = "doc_id"`: `doc_id: KB-0013` in
 
 Set the field to the document's id, such as `doc_id: KB-0012`, or rename
 the file if the field is right.
+""",
+    MISSING_SECTION: """\
+## What it checks
+
+For a type with `sections` or `last-section` in its `body` table, that
+the document has a `## ` heading for each. Headings are compared whole,
+ignoring case and trailing spaces; an entry ending in `*` matches any
+text after it. Headings in fenced code blocks don't count, and only the
+headings are read, so an empty section passes. Reported once for each
+missing heading, at the H1.
+
+## Why
+
+A type promises certain sections, such as a runbook's procedure or a
+postmortem's timeline. A document without one isn't the record the type
+promises, and readers looking for that section won't find it.
+
+## Example
+
+With `sections = ["Symptoms", "Procedure"]`: a runbook with
+`## Symptoms` and `## Steps`, but no `## Procedure`.
+
+## How to fix
+
+Add the heading, or rename the one that holds that section.
+""",
+    SECTION_OUT_OF_ORDER: """\
+## What it checks
+
+With `sections-in-order = true`, that the type's `sections` the document
+has come in the order listed; other headings may come between them. With
+`last-section`, that no `## ` heading follows that section. Reported once
+per document, at the first heading out of place. A missing section is
+left to DL512.
+
+## Why
+
+Records of one type read alike when their sections come in the same
+order, and a closing section such as `Related` is where readers look
+for links last.
+
+## Example
+
+With `sections = ["Symptoms", "Procedure"]` and
+`sections-in-order = true`: `## Procedure` before `## Symptoms`. With
+`last-section = "Related"`: `## Notes` after `## Related`.
+
+## How to fix
+
+Move the section to its place in the order, or move the last section to
+the end.
 """,
 }

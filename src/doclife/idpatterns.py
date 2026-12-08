@@ -63,7 +63,9 @@ def next_id(pattern: str, ids: Iterable[str]) -> str:
     return f"{prefix}{highest + 1:0{digits}d}"
 
 
-def _compile(pattern: str, id: str | None, rest: str) -> re.Pattern[str]:
+def _compile(
+    pattern: str, id: str | None, rest: str, flags: int = 0
+) -> re.Pattern[str]:
     """A pattern as a regex, with a group for each date: one id where the
     pattern first holds the type's id, and `rest` for a final `*`;
     ValueError when the pattern can't be used."""
@@ -75,7 +77,7 @@ def _compile(pattern: str, id: str | None, rest: str) -> re.Pattern[str]:
     pattern = pattern.removesuffix(TITLE_PART)
     before, named, after = pattern.partition(id) if id else (pattern, "", "")
     regex = _text(before) + (compile_id(id).pattern if named else "") + _text(after)
-    return re.compile(regex + (rest if ends_open else ""))
+    return re.compile(regex + (rest if ends_open else ""), flags)
 
 
 def _text(pattern: str) -> str:
@@ -123,6 +125,20 @@ def compile_title(title: str, id: str | None) -> re.Pattern[str]:
 def matches_title(title: str, id: str | None, h1: str) -> bool:
     """Whether an H1's text, less trailing spaces, has the pattern's form."""
     return _matches(compile_title(title, id), h1.rstrip())
+
+
+@cache
+def compile_section(section: str) -> re.Pattern[str]:
+    """The level-2 headings a required section matches (ADR-009): as a
+    title with no id, ignoring case and trailing spaces; ValueError when
+    the pattern can't be used."""
+    return _compile(section.rstrip(), None, ANY_TEXT, re.IGNORECASE)
+
+
+def matches_section(section: str, heading: str) -> bool:
+    """Whether a level-2 heading's text, less trailing spaces, as
+    `section_headings` gives it, matches a required section."""
+    return _matches(compile_section(section), heading)
 
 
 @cache

@@ -215,6 +215,139 @@ class TestTitles:
         assert diagnostic.rule.code == "DL501"
 
 
+def sop_check(*headings: str, **body):
+    """The id checks on one sop document with an H1 and these lines after
+    it, for a type whose body table holds `body`."""
+    types = {"sop": TypeRules(body=Body(**body))}
+    lines = "".join(f"{line}\n\nText.\n\n" for line in headings)
+    text = f"---\ntype: sop\n---\n\n# Replacing a card\n\n{lines}"
+    return check_ids(parsed([(FOLDER + "card.md", text)]), types, {})
+
+
+STEPS = ("Purpose", "Steps")
+
+
+class TestSections:
+    """A type's required sections, declared in its body table (ADR-009)."""
+
+    def test_given_every_section_reports_nothing(self):
+        assert sop_check("## Purpose", "## Steps", sections=STEPS) == []
+
+    def test_given_a_missing_section_reports_it_at_the_h1(self):
+        [diagnostic] = sop_check("## Purpose", sections=STEPS)
+
+        assert diagnostic.rule.code == "DL512"
+        assert diagnostic.rule.name == "missing-section"
+        assert diagnostic.line == 5
+        assert diagnostic.message == 'no "## Steps" section'
+
+    def test_given_several_missing_reports_each_in_the_order_listed(self):
+        assert messages(sop_check(sections=STEPS)) == [
+            'no "## Purpose" section',
+            'no "## Steps" section',
+        ]
+
+    def test_given_no_h1_reports_at_line_1(self):
+        types = {"sop": TypeRules(body=Body(sections=STEPS))}
+        text = "---\ntype: sop\n---\n\n## Purpose\n"
+
+        [diagnostic] = check_ids(parsed([(FOLDER + "card.md", text)]), types, {})
+
+        assert diagnostic.line == 1
+
+    def test_ignores_case_and_trailing_spaces(self):
+        assert sop_check("## purpose  ", "## STEPS", sections=STEPS) == []
+
+    def test_compares_the_whole_heading(self):
+        assert codes(sop_check("## Purpose", "## Steps to take", sections=STEPS)) == [
+            "DL512"
+        ]
+
+    @pytest.mark.parametrize("heading", ["## Steps", "## Steps to take"])
+    def test_given_a_star_accepts_any_text_after_it(self, heading):
+        assert sop_check(heading, sections=("Steps*",)) == []
+
+    @pytest.mark.parametrize(
+        "heading", ["### Steps", "# Steps", "Steps", "```\n## Steps\n```"]
+    )
+    def test_counts_only_level_2_headings_outside_code_blocks(self, heading):
+        assert codes(sop_check(heading, sections=("Steps",))) == ["DL512"]
+
+    def test_lets_other_headings_come_anywhere(self):
+        headings = ("## Before", "## Purpose", "## Between", "## Steps", "## After")
+
+        assert sop_check(*headings, sections=STEPS) == []
+
+    def test_given_no_order_accepts_any_order(self):
+        assert sop_check("## Steps", "## Purpose", sections=STEPS) == []
+
+    def test_given_an_order_reports_the_first_heading_out_of_place(self):
+        diagnostics = sop_check(
+            "## Steps",
+            "## Notes",
+            "## Purpose",
+            sections=STEPS,
+            sections_in_order=True,
+        )
+
+        [diagnostic] = diagnostics
+        assert diagnostic.rule.code == "DL513"
+        assert diagnostic.rule.name == "section-out-of-order"
+        assert diagnostic.line == 15
+        assert diagnostic.message == "## Purpose should come before ## Steps"
+
+    def test_given_an_order_names_the_first_heading_it_should_precede(self):
+        diagnostics = sop_check(
+            "## Purpose",
+            "## Steps",
+            "## Review",
+            "## Context",
+            sections=("Context", "Purpose", "Steps", "Review"),
+            sections_in_order=True,
+        )
+
+        assert messages(diagnostics) == ["## Context should come before ## Purpose"]
+
+    def test_given_an_order_leaves_a_missing_section_to_dl512(self):
+        diagnostics = sop_check(
+            "## Steps",
+            sections=("Purpose", "Steps"),
+            sections_in_order=True,
+        )
+
+        assert codes(diagnostics) == ["DL512"]
+
+    def test_given_a_last_section_accepts_subsections_under_it(self):
+        assert (
+            sop_check("## Steps", "## Related", "### Elsewhere", last_section="Related")
+            == []
+        )
+
+    def test_given_a_last_section_reports_it_missing(self):
+        assert messages(sop_check("## Steps", last_section="Related")) == [
+            'no "## Related" section'
+        ]
+
+    def test_given_a_last_section_reports_one_followed_by_another(self):
+        [diagnostic] = sop_check("## Related", "## Steps", last_section="Related")
+
+        assert diagnostic.rule.code == "DL513"
+        assert diagnostic.line == 7
+        assert diagnostic.message == "## Related should be the last section"
+
+    def test_reports_one_section_out_of_order_per_document(self):
+        diagnostics = sop_check(
+            "## Related",
+            "## Steps",
+            "## Purpose",
+            sections=STEPS,
+            sections_in_order=True,
+            last_section="Related",
+        )
+
+        assert codes(diagnostics) == ["DL513"]
+
+
 class TestStatuses:
     def test_given_a_status_that_is_not_allowed_reports_it_at_its_line(self):
         [diagnostic] = check(doc(A, status="Draft"))

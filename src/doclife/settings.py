@@ -11,6 +11,7 @@ from doclife.globs import compile_glob
 from doclife.idpatterns import (
     compile_id,
     compile_name,
+    compile_section,
     compile_status,
     compile_title,
     status_entry,
@@ -47,6 +48,14 @@ class Body:
     """What a type reads past the frontmatter; nothing by default (ADR-008)."""
 
     title: str | None = None  # the H1's form, such as ADR-NNN: * (ADR-009)
+    sections: tuple[str, ...] = ()  # level-2 headings each document needs
+    sections_in_order: bool = False  # the sections present come as listed
+    last_section: str | None = None  # a heading each document ends with
+
+    @property
+    def reads(self) -> bool:
+        """Whether the type reads past the frontmatter at all (ADR-008)."""
+        return bool(self.title or self.sections or self.last_section)
 
 
 @dataclass(frozen=True)
@@ -88,7 +97,8 @@ class TypeRules:
     def checked_as_a_set(self) -> bool:
         """Whether the type's documents are checked against each other, or
         against an index: it has an id, a name, statuses, an index, a
-        folder index or a title."""
+        folder index, references, or a body table with a title or
+        sections."""
         return bool(
             self.id
             or self.name
@@ -96,7 +106,7 @@ class TypeRules:
             or self.index
             or self.folder_index
             or self.references
-            or self.body.title
+            or self.body.reads
         )
 
     @property
@@ -174,7 +184,12 @@ _TYPE = {
     "folder-index": (_STRING, False),
     "body": (_TABLE, False),
 }
-_BODY = {"title": (_STRING, False)}
+_BODY = {
+    "title": (_STRING, False),
+    "sections": (_STRINGS, False),
+    "sections-in-order": (_BOOLEAN, False),
+    "last-section": (_STRING, False),
+}
 _STATUS = {"review": (_BOOLEAN, True)}  # required: an empty table says nothing
 _TOP_TABLES = {"label", "places", "types", "per-file-ignores"}
 
@@ -220,12 +235,14 @@ def load_settings(path: Path) -> Settings:
     def read_type(name: str, table: Any) -> TypeRules:
         values = read(table, _TYPE, f"types.{name}")
         where = f"types.{name}"
-        body = Body(**read(values.pop("body", {}), _BODY, f"{where}.body"))
+        body = read(values.pop("body", {}), _BODY, f"{where}.body")
+        if body.get("sections") == ():
+            raise SettingsError(f"{path}: '{where}.body.sections' must not be empty")
         status = {
             entry: StatusRules(**read(table, _STATUS, f'{where}.status."{entry}"'))
             for entry, table in values.pop("status", {}).items()
         }
-        return TypeRules(**values, status=status, body=body)
+        return TypeRules(**values, status=status, body=Body(**body))
 
     top = read(
         {key: value for key, value in data.items() if key not in _TOP_TABLES},
@@ -349,6 +366,7 @@ def load_settings(path: Path) -> Settings:
         except ValueError as error:
             key = f"'types.{name}.body.title'"
             raise SettingsError(f"{path}: {key} {error}") from error
+        _check_sections(path, f"types.{name}.body", rules.body)
         for entry in rules.statuses:
             try:
                 compile_status(entry, rules.id)
@@ -401,6 +419,28 @@ def load_settings(path: Path) -> Settings:
                 f"{path}: {reviewed[0]!r} is true but 'review-after-days' is not set"
             )
     return settings
+
+
+def _check_sections(path: Path, where: str, body: Body) -> None:
+    """A body table's sections and last section, as patterns (ADR-009)."""
+    if body.sections_in_order and not body.sections:
+        raise SettingsError(f"{path}: '{where}.sections-in-order' needs 'sections'")
+    seen = set()
+    for entry in body.sections:
+        key = f"'{where}.sections' {entry!r}"
+        try:
+            compile_section(entry)
+        except ValueError as error:
+            raise SettingsError(f"{path}: {key} {error}") from error
+        heading = entry.rstrip().casefold()  # as headings are compared
+        if heading in seen:
+            raise SettingsError(f"{path}: {key} is listed twice")
+        seen.add(heading)
+    try:
+        if body.last_section is not None:
+            compile_section(body.last_section)
+    except ValueError as error:
+        raise SettingsError(f"{path}: '{where}.last-section' {error}") from error
 
 
 def _is_kind(value: Any, kind: str) -> bool:

@@ -54,6 +54,8 @@ MISSING_REFERENCE = Rule("DL508", "missing-reference")
 TITLE_MISMATCH = Rule("DL509", "title-mismatch")
 ID_FIELD_MISMATCH = Rule("DL510", "id-field-mismatch")
 SELF_REFERENCE = Rule("DL511", "self-reference")
+MISSING_SECTION = Rule("DL512", "missing-section")
+SECTION_OUT_OF_ORDER = Rule("DL513", "section-out-of-order")
 
 RULES = (
     NO_FRONTMATTER,
@@ -84,6 +86,8 @@ RULES = (
     TITLE_MISMATCH,
     ID_FIELD_MISMATCH,
     SELF_REFERENCE,
+    MISSING_SECTION,
+    SECTION_OUT_OF_ORDER,
 )
 
 GROUP = re.compile(r"DL\d")  # DL4: every DL4xx rule

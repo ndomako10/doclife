@@ -8,6 +8,7 @@ from doclife.frontmatter import (
     first_h1,
     ignore_comments,
     parse_frontmatter,
+    section_headings,
 )
 
 
@@ -68,6 +69,18 @@ class TestFirstH1:
         text = "````\n```\n# inside\n```\n````\n# Title\n"
 
         assert first_h1(text) == (6, "Title")
+
+
+class TestSectionHeadings:
+    def test_given_level_2_headings_gives_each_with_its_line(self):
+        text = "---\ntype: sop\n---\n# Title\n## Purpose\n### Detail\n## Steps  \n"
+
+        assert section_headings(text) == [(5, "Purpose"), (7, "Steps")]
+
+    def test_given_a_heading_in_a_fenced_block_skips_it(self):
+        text = "## Steps\n```markdown\n## Example\n```\n## Related\n"
+
+        assert section_headings(text) == [(1, "Steps"), (5, "Related")]
 
 
 class TestIgnoreComments:

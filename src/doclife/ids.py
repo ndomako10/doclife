@@ -1,10 +1,11 @@
 """A type's numbered documents as a set: ids, names, titles, statuses and
 indexes.
 
-A type opts in with `id`, `name`, `statuses`, `index` or `folder-index` in
-its settings, or a `title` in its body table (ADR-001, ADR-005, ADR-009).
-File names start with the id, followed by `-` or the extension, and have the
-form `name` sets; the first H1 has the form `title` sets.
+A type opts in with `id`, `name`, `statuses`, `index`, `folder-index` or
+`references` in its settings, or a `title` or sections in its body table
+(ADR-001, ADR-005, ADR-006, ADR-009). File names start with the id, followed
+by `-` or the extension, and have the form `name` sets; the first H1 has the
+form `title` sets, and the level-2 headings include the sections.
 """
 
 import posixpath
@@ -14,12 +15,19 @@ from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-from doclife.frontmatter import STATUS, Document, Field, first_h1
+from doclife.frontmatter import (
+    STATUS,
+    Document,
+    Field,
+    first_h1,
+    section_headings,
+)
 from doclife.idpatterns import (
     TITLE_PART,
     compile_id,
     id_key,
     matches_name,
+    matches_section,
     matches_title,
     missing_reference,
     next_id,
@@ -35,7 +43,9 @@ from doclife.rules import (
     INVALID_ID,
     INVALID_NAME,
     MISSING_REFERENCE,
+    MISSING_SECTION,
     NOT_IN_INDEX,
+    SECTION_OUT_OF_ORDER,
     SELF_REFERENCE,
     TITLE_ID_MISMATCH,
     TITLE_MISMATCH,
@@ -43,7 +53,7 @@ from doclife.rules import (
     UNKNOWN_STATUS,
     Diagnostic,
 )
-from doclife.settings import IN_FILE, TypeRules
+from doclife.settings import IN_FILE, Body, TypeRules
 
 # What may follow an id in its name: the title part, more of a file's
 # name, or nothing.
@@ -138,6 +148,8 @@ def _check(
         yield Diagnostic(path, ID_FIELD_MISMATCH, message, field.line)
     if rules.body.title:
         yield from _check_title(path, document.text, rules, id)
+    if rules.body.sections or rules.body.last_section:
+        yield from _check_sections(path, document.text, rules.body)
 
     status = document.fields.get(STATUS)
     if status and rules.statuses:
@@ -244,6 +256,45 @@ def _check_title(
     elif not matches_title(title, rules.id, heading):
         message = f"H1 should be like {title}"
         yield Diagnostic(path, TITLE_MISMATCH, message, line)
+
+
+def _check_sections(path: Path, text: str, body: Body) -> Iterator[Diagnostic]:
+    """The level-2 headings against the type's sections (ADR-009): DL512
+    for each one missing, at the H1, and DL513 once, for the first heading
+    out of the listed order or after the last section."""
+    required = body.sections + ((body.last_section,) if body.last_section else ())
+    headings = section_headings(text)
+    position = {  # each section's first matching heading, by index
+        section: next(
+            (i for i, (_, h) in enumerate(headings) if matches_section(section, h)),
+            None,
+        )
+        for section in required
+    }
+    missing = [section for section in required if position[section] is None]
+    if missing:
+        h1 = first_h1(text)
+        for section in missing:
+            message = f'no "## {section}" section'
+            yield Diagnostic(path, MISSING_SECTION, message, h1[0] if h1 else 1)
+    if body.sections_in_order:
+        found = sorted(
+            (index, order)
+            for order, section in enumerate(body.sections)
+            if (index := position[section]) is not None
+        )
+        for later, (index, order) in enumerate(found):
+            before = next(((i, o) for i, o in found[:later] if o > order), None)
+            if before:
+                line, heading = headings[index]
+                message = f"## {heading} should come before ## {headings[before[0]][1]}"
+                yield Diagnostic(path, SECTION_OUT_OF_ORDER, message, line)
+                return
+    last = position[body.last_section] if body.last_section else None
+    if last is not None and last < len(headings) - 1:
+        line, heading = headings[last]
+        message = f"## {heading} should be the last section"
+        yield Diagnostic(path, SECTION_OUT_OF_ORDER, message, line)
 
 
 def _check_status(path: Path, status: Field, rules: TypeRules) -> Iterator[Diagnostic]:

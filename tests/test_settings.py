@@ -120,7 +120,7 @@ class TestUnknownKeys:
             ("[types.policy]\nreveiw = true\n", "types.policy.reveiw"),
             ("[types.adr]\nstate = []\n", "types.adr.state"),
             ('[adr]\npath = "docs/ADRs/"\n', "adr"),
-            ("[types.adr.body]\nsections = []\n", "types.adr.body.sections"),
+            ("[types.adr.body]\nheadings = []\n", "types.adr.body.headings"),
         ],
     )
     def test_given_an_unknown_key_anywhere_names_it(self, tmp_path, text, key):
@@ -142,6 +142,12 @@ class TestValueTypes:
             ('[[places]]\npath = "*.md"\ntypes = "adr"\n', "places[0].types"),
             ("[types.sop.body]\ntitle = 1\n", "types.sop.body.title"),
             ('[types.sop]\nbody = "SOP: *"\n', "types.sop.body"),
+            ('[types.sop.body]\nsections = "Steps"\n', "types.sop.body.sections"),
+            (
+                '[types.sop.body]\nsections = ["Steps"]\nsections-in-order = "yes"\n',
+                "types.sop.body.sections-in-order",
+            ),
+            ("[types.sop.body]\nlast-section = 1\n", "types.sop.body.last-section"),
         ],
     )
     def test_given_a_value_of_the_wrong_type_names_the_key(self, tmp_path, text, key):
@@ -430,6 +436,89 @@ class TestTitlePattern:
         with pytest.raises(
             SettingsError,
             match="'types.adr.body.title' may name the id ADR-NNN only at the start",
+        ):
+            load_settings(write_settings(tmp_path, text))
+
+
+class TestSections:
+    """A type's required sections, in its body table (ADR-009)."""
+
+    def test_given_no_body_table_requires_no_sections(self, tmp_path):
+        body = (
+            load_settings(write_settings(tmp_path, "[types.sop]\n")).types["sop"].body
+        )
+
+        assert (body.sections, body.sections_in_order, body.last_section) == (
+            (),
+            False,
+            None,
+        )
+
+    def test_given_sections_their_order_and_a_last_one_reads_them(self, tmp_path):
+        text = (
+            "[types.sop.body]\n"
+            'sections = ["Purpose", "Steps*"]\n'
+            "sections-in-order = true\n"
+            'last-section = "Related"\n'
+        )
+
+        body = load_settings(write_settings(tmp_path, text)).types["sop"].body
+
+        assert (body.sections, body.sections_in_order, body.last_section) == (
+            ("Purpose", "Steps*"),
+            True,
+            "Related",
+        )
+
+    def test_given_a_last_section_alone_reads_it(self, tmp_path):
+        text = '[types.sop.body]\nlast-section = "Related"\n'
+
+        body = load_settings(write_settings(tmp_path, text)).types["sop"].body
+
+        assert body.last_section == "Related"
+
+    def test_given_an_empty_list_names_the_key(self, tmp_path):
+        text = "[types.sop.body]\nsections = []\n"
+
+        with pytest.raises(
+            SettingsError, match="'types.sop.body.sections' must not be empty"
+        ):
+            load_settings(write_settings(tmp_path, text))
+
+    @pytest.mark.parametrize(
+        ("entries", "error"),
+        [
+            ('["Steps", ""]', "'' must not be empty"),
+            ('["* steps"]', r"'\* steps' may have \* only at the end"),
+            ('["Steps", "steps "]', "'steps ' is listed twice"),
+        ],
+    )
+    def test_given_a_bad_entry_names_the_key_and_the_entry(
+        self, tmp_path, entries, error
+    ):
+        text = f"[types.sop.body]\nsections = {entries}\n"
+
+        with pytest.raises(SettingsError, match=r"'types.sop.body.sections' " + error):
+            load_settings(write_settings(tmp_path, text))
+
+    @pytest.mark.parametrize(
+        ("value", "error"),
+        [("", "must not be empty"), ("Related *x", r"may have \* only at the end")],
+    )
+    def test_given_a_bad_last_section_names_the_key(self, tmp_path, value, error):
+        text = f'[types.sop.body]\nlast-section = "{value}"\n'
+
+        with pytest.raises(
+            SettingsError, match=r"'types.sop.body.last-section' " + error
+        ):
+            load_settings(write_settings(tmp_path, text))
+
+    def test_given_an_order_but_no_sections_names_the_key(self, tmp_path):
+        text = "[types.sop.body]\nsections-in-order = true\n"
+
+        with pytest.raises(
+            SettingsError,
+            match="'types.sop.body.sections-in-order' needs 'sections'",
         ):
             load_settings(write_settings(tmp_path, text))
 
