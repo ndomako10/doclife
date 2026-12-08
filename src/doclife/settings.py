@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 from typing import Any
 
+from doclife.frontmatter import STATUS
 from doclife.globs import compile_glob
 from doclife.idpatterns import (
     compile_id,
@@ -70,6 +71,8 @@ class TypeRules:
     index: str | None = None  # the file listing every document of the type
     # the index file's name in a folder: the nearest one above lists each
     folder_index: str | None = None
+    # a field naming a document, by field: the type it names (ADR-006)
+    references: Mapping[str, str] = field(default_factory=dict)
     body: Body = Body()
 
     def id_name(self, path: str) -> str | None:
@@ -92,6 +95,7 @@ class TypeRules:
             or self.statuses
             or self.index
             or self.folder_index
+            or self.references
             or self.body.title
         )
 
@@ -166,6 +170,7 @@ _TYPE = {
     "statuses": (_STRINGS, False),
     "status": (_TABLE, False),
     "index": (_STRING, False),
+    "references": (_FIELD_VALUES, False),
     "folder-index": (_STRING, False),
     "body": (_TABLE, False),
 }
@@ -293,6 +298,16 @@ def load_settings(path: Path) -> Settings:
             )
 
     for name, rules in settings.types.items():
+        for field_name, target in rules.references.items():
+            key = f"types.{name}.references.{field_name}"
+            if field_name == STATUS:
+                raise SettingsError(
+                    f"{path}: {key!r} is set by 'types.{name}.statuses'"
+                )
+            if target not in settings.types:
+                raise SettingsError(
+                    f"{path}: {key!r} names {target!r}, which isn't a type"
+                )
         if rules.index is not None and rules.id is None:
             raise SettingsError(
                 f"{path}: 'types.{name}.index' needs an id, to know each file's entry"

@@ -26,6 +26,7 @@ from doclife.rules import (
     NOT_IN_INDEX,
     PLACE_VALUE_MISMATCH,
     REVIEWED_IN_FUTURE,
+    SELF_REFERENCE,
     TITLE_ID_MISMATCH,
     TITLE_MISMATCH,
     TYPE_NOT_ALLOWED,
@@ -610,19 +611,26 @@ such as `"Accepted*"`.
 ## What it checks
 
 For a type with an `id`, that each id named in a document's `status`
-belongs to a document of that type.
+belongs to a document of that type. For a type with `references`, such
+as `references = { host = "asset" }`, that each field's value names a
+document of the type it points to: by its id when that type has one,
+else by its file name less `.md`, or its folder's name with
+`id-in = "folder"`.
 
 ## Why
 
-`Superseded by ADR-009` sends readers to ADR-009; it has to exist.
+`Superseded by ADR-009` sends readers to ADR-009, and `host:
+rack-server-2` to the page for that server; each has to exist.
 
 ## Example
 
-`status: Superseded by ADR-009` when no ADR-009 is in the repo.
+`status: Superseded by ADR-009` when no ADR-009 is in the repo, or
+`host: rack-server-9` when no asset is named that.
 
 ## How to fix
 
-Correct the id, or add the document it names.
+Correct the value, or add the document it names. A field holds one
+reference; a YAML list there is read as its text.
 """,
     MISSING_REFERENCE: """\
 ## What it checks
@@ -702,6 +710,26 @@ With `name = "ADR-NNN-*"`: `ADR-001-Retry Policy.md`. With
 
 Rename the file to the type's form, such as `ADR-001-retry-policy.md`,
 and update the links to it.
+""",
+    SELF_REFERENCE: """\
+## What it checks
+
+That no document names itself: in a field its type's `references`
+names, or as an id in its `status`.
+
+## Why
+
+A reference sends readers to another document. One to itself, such as
+ADR-007 "Superseded by ADR-007", is usually a copy-and-paste slip, and
+leaves the reader where they started.
+
+## Example
+
+`supersedes: ADR-007` in `ADR-007-cache.md`.
+
+## How to fix
+
+Name the document that was meant.
 """,
     ID_FIELD_MISMATCH: """\
 ## What it checks

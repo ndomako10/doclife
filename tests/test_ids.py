@@ -727,3 +727,119 @@ class TestFolderIndexes:
         assert messages(found) == [
             "not listed in ops/README.md; add: - [Backup \\[old\\]](full%20backup.md)"
         ]
+
+
+REFS = {
+    "asset": TypeRules(),
+    "vm": TypeRules(references={"host": "asset", "parent": "vm"}),
+    "adr": TypeRules(
+        id="ADR-NNN",
+        statuses=("Accepted", "Superseded by ADR-NNN*"),
+        references={"supersedes": "adr"},
+    ),
+    "plan": TypeRules(id="NNN", id_in="folder", references={"after": "plan"}),
+}
+SERVER = ("assets/rack-server-2.md", "---\ntype: asset\n---\n\n# Rack server 2\n")
+
+
+def page(path: str, kind: str, *lines: str) -> tuple[str, str]:
+    fields = "".join(line + "\n" for line in lines)
+    return path, f"---\ntype: {kind}\n{fields}---\n\n# Page\n"
+
+
+def check_refs(*documents: tuple[str, str]):
+    found = parse_documents(dict(documents), Settings(types=REFS))
+    return check_ids(found, REFS, {})
+
+
+class TestReferenceFields:
+    """A field naming a document of another type, or its own (#55)."""
+
+    def test_given_a_file_name_of_the_target_type_reports_nothing(self):
+        vm = page("vms/web.md", "vm", "host: rack-server-2")
+
+        assert check_refs(vm, SERVER) == []
+
+    def test_given_a_name_no_document_has_reports_it_at_the_field(self):
+        [diagnostic] = check_refs(
+            page("vms/web.md", "vm", "host: rack-server-9"), SERVER
+        )
+
+        assert diagnostic.rule.code == "DL505"
+        assert diagnostic.rule.name == "unknown-reference"
+        assert diagnostic.path == Path("vms/web.md")
+        assert diagnostic.line == 3
+        assert diagnostic.message == "host names rack-server-9, which no asset has"
+
+    def test_given_the_name_of_a_document_of_another_type_reports_it(self):
+        found = check_refs(
+            page("vms/web.md", "vm", "host: db"), page("vms/db.md", "vm")
+        )
+
+        assert codes(found) == ["DL505"]
+
+    def test_given_an_id_of_the_target_type_reports_nothing(self):
+        found = check_refs(
+            page("adr/ADR-002-cache.md", "adr", "supersedes: ADR-001"),
+            page("adr/ADR-001-retry.md", "adr"),
+        )
+
+        assert found == []
+
+    def test_given_an_id_no_document_has_reports_it(self):
+        [diagnostic] = check_refs(
+            page("adr/ADR-002-cache.md", "adr", "supersedes: ADR-009")
+        )
+
+        assert diagnostic.message == "supersedes names ADR-009, which no adr has"
+
+    def test_given_a_target_named_by_id_needs_the_id_not_the_file_name(self):
+        found = check_refs(
+            page("adr/ADR-002-cache.md", "adr", "supersedes: ADR-001-retry"),
+            page("adr/ADR-001-retry.md", "adr"),
+        )
+
+        assert codes(found) == ["DL505"]
+
+    @pytest.mark.parametrize("value", ["14", "014"])
+    def test_given_an_id_with_no_prefix_compares_numbers(self, value):
+        found = check_refs(
+            page("plans/015-dns/README.md", "plan", f"after: {value}"),
+            page("plans/014-network/README.md", "plan"),
+        )
+
+        assert found == []
+
+    def test_given_its_own_id_reports_a_self_reference(self):
+        [diagnostic] = check_refs(
+            page("adr/ADR-002-cache.md", "adr", "supersedes: ADR-002")
+        )
+
+        assert diagnostic.rule.code == "DL511"
+        assert diagnostic.rule.name == "self-reference"
+        assert diagnostic.line == 3
+        assert diagnostic.message == "supersedes names ADR-002, this document"
+
+    def test_given_its_own_file_name_reports_a_self_reference(self):
+        found = check_refs(page("vms/web.md", "vm", "parent: web"))
+
+        assert codes(found) == ["DL511"]
+
+    def test_given_a_status_naming_its_own_id_reports_a_self_reference(self):
+        [diagnostic] = check_refs(
+            page("adr/ADR-007-cache.md", "adr", "status: Superseded by ADR-007")
+        )
+
+        assert diagnostic.rule.code == "DL511"
+        assert diagnostic.message == "status names ADR-007, this document"
+
+    def test_given_an_empty_field_leaves_it_to_required(self):
+        assert check_refs(page("vms/web.md", "vm", "host:"), SERVER) == []
+
+    def test_given_a_list_reports_it_as_naming_no_document(self):
+        found = check_refs(page("vms/web.md", "vm", "host: [rack-server-2]"), SERVER)
+
+        assert codes(found) == ["DL505"]
+
+    def test_given_references_needs_every_document(self):
+        assert needs_every_document({"vm": TypeRules(references={"host": "a"})})

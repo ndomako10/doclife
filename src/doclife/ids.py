@@ -18,6 +18,7 @@ from doclife.frontmatter import STATUS, Document, Field, first_h1
 from doclife.idpatterns import (
     TITLE_PART,
     compile_id,
+    id_key,
     matches_name,
     matches_title,
     missing_reference,
@@ -35,6 +36,7 @@ from doclife.rules import (
     INVALID_NAME,
     MISSING_REFERENCE,
     NOT_IN_INDEX,
+    SELF_REFERENCE,
     TITLE_ID_MISMATCH,
     TITLE_MISMATCH,
     UNKNOWN_REFERENCE,
@@ -53,8 +55,7 @@ class _Document:
     path: str
     kind: str
     rules: TypeRules
-    status: Field | None  # None also without frontmatter
-    id_field: Field | None  # the field the type's id-field names
+    fields: Mapping[str, Field]  # empty without frontmatter
     text: str
     id: str | None
 
@@ -74,9 +75,9 @@ def reads_folder_indexes(types: Mapping[str, TypeRules]) -> bool:
 
 
 def needs_every_document(types: Mapping[str, TypeRules]) -> bool:
-    """Whether checking one document needs the rest of its type: an id must
-    be unique, and an id named in a status must exist."""
-    return any(rules.id for rules in types.values())
+    """Whether checking one document needs the rest: an id must be unique,
+    and a document a status or reference field names must exist."""
+    return any(rules.id or rules.references for rules in types.values())
 
 
 def check_ids(
@@ -96,13 +97,22 @@ def check_ids(
     for document in found:
         if document.id:
             owners[document.kind, document.id].append(document.path)
+    known = {  # (type, reference key) for each document a reference can name
+        (document.type, _reference_key(path, types[document.type]))
+        for path, document in documents.items()
+        if document.type in types
+    }
 
-    return [d for document in found for d in _check(document, owners, indexes)]
+    return [
+        d for document in found for d in _check(document, owners, known, types, indexes)
+    ]
 
 
 def _check(
     document: _Document,
     owners: Mapping[tuple[str, str], list[str]],
+    known: set[tuple[str, str | None]],
+    types: Mapping[str, TypeRules],
     indexes: Mapping[str, str],
 ) -> Iterator[Diagnostic]:
     path, rules, id = Path(document.path), document.rules, document.id
@@ -122,21 +132,33 @@ def _check(
             yield Diagnostic(
                 path, DUPLICATE_ID, f"{id} is also the id of {', '.join(others)}"
             )
-    field = document.id_field
+    field = document.fields.get(rules.id_field) if rules.id_field else None
     if id and field and not same_id(rules.id, field.value, id):
         message = f"{rules.id_field} is {field.value}, not {id}, the {where}'s id"
         yield Diagnostic(path, ID_FIELD_MISMATCH, message, field.line)
     if rules.body.title:
         yield from _check_title(path, document.text, rules, id)
 
-    status = document.status
+    status = document.fields.get(STATUS)
     if status and rules.statuses:
         yield from _check_status(path, status, rules)
+    references = []  # (field, value, the type it names, line): ADR-006
     if status and rules.id:
         for named in compile_id(rules.id).findall(status.value):
-            if not owners.get((document.kind, named)):
-                message = f"status names {named}, which no {document.kind} has"
-                yield Diagnostic(path, UNKNOWN_REFERENCE, message, status.line)
+            references.append((STATUS, named, document.kind, status.line))
+    for name, target in rules.references.items():
+        written = document.fields.get(name)
+        if written and written.value:  # missing or empty: left to required
+            references.append((name, written.value, target, written.line))
+    own = _reference_key(document.path, rules) if references else None
+    for name, value, target, line in references:
+        key = id_key(types[target].id, value)
+        if target == document.kind and own is not None and key == own:
+            message = f"{name} names {value}, this document"
+            yield Diagnostic(path, SELF_REFERENCE, message, line)
+        elif key is None or (target, key) not in known:
+            message = f"{name} names {value}, which no {target} has"
+            yield Diagnostic(path, UNKNOWN_REFERENCE, message, line)
 
     if rules.index and id_name is not None:
         name = re.escape(comparable(path.name if where == IN_FILE else id_name))
@@ -147,6 +169,14 @@ def _check(
         message = _not_in_folder_index(document, rules.folder_index, indexes)
         if message:
             yield Diagnostic(path, NOT_IN_INDEX, message)
+
+
+def _reference_key(path: str, rules: TypeRules) -> str | None:
+    """What a reference calls the document (ADR-006), in the form values
+    are compared in: its id where the type has one, else its file name less
+    the extension, or its folder's name with id-in = "folder"."""
+    name = path_id(path, rules) if rules.id else rules.id_name(path)
+    return id_key(rules.id, name) if name else None
 
 
 def _not_in_folder_index(
@@ -277,14 +307,11 @@ def _numbered(
         kind = document.type
         rules = types.get(kind) if kind else None
         if rules and rules.checked_as_a_set:
-            fields = document.fields or {}
-            id_field = fields.get(rules.id_field) if rules.id_field else None
             yield _Document(
                 path=path,
                 kind=kind,
                 rules=rules,
-                status=fields.get(STATUS),
-                id_field=id_field,
+                fields=document.fields or {},
                 text=document.text,
                 id=path_id(path, rules),
             )

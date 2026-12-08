@@ -529,6 +529,40 @@ class TestIdField:
             load_settings(write_settings(tmp_path, text))
 
 
+class TestReferences:
+    """Fields naming a document of a type (#55, ADR-006)."""
+
+    def test_given_references_reads_them(self, tmp_path):
+        text = '[types.asset]\n[types.vm]\nreferences = { host = "asset" }\n'
+
+        rules = load_settings(write_settings(tmp_path, text)).types["vm"]
+
+        assert rules.references == {"host": "asset"}
+
+    @pytest.mark.parametrize(
+        ("references", "message"),
+        [
+            (
+                '{ host = "server" }',
+                "'types.vm.references.host' names 'server', which isn't a type",
+            ),
+            (
+                '{ status = "asset" }',
+                "'types.vm.references.status' is set by 'types.vm.statuses'",
+            ),
+            ("{ host = 1 }", "'types.vm.references' must be a table of field names"),
+            ("{}", "'types.vm.references' must be a table of field names"),
+        ],
+    )
+    def test_given_a_reference_it_cannot_check_names_the_key(
+        self, tmp_path, references, message
+    ):
+        text = f"[types.asset]\n[types.vm]\nreferences = {references}\n"
+
+        with pytest.raises(SettingsError, match=re.escape(message)):
+            load_settings(write_settings(tmp_path, text))
+
+
 class TestFolderIndex:
     """An index file in each folder, the nearest one listing each document
     (#56, ADR-001)."""

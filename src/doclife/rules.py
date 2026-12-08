@@ -53,6 +53,7 @@ INVALID_NAME = Rule("DL507", "invalid-name")
 MISSING_REFERENCE = Rule("DL508", "missing-reference")
 TITLE_MISMATCH = Rule("DL509", "title-mismatch")
 ID_FIELD_MISMATCH = Rule("DL510", "id-field-mismatch")
+SELF_REFERENCE = Rule("DL511", "self-reference")
 
 RULES = (
     NO_FRONTMATTER,
@@ -82,6 +83,7 @@ RULES = (
     MISSING_REFERENCE,
     TITLE_MISMATCH,
     ID_FIELD_MISMATCH,
+    SELF_REFERENCE,
 )
 
 GROUP = re.compile(r"DL\d")  # DL4: every DL4xx rule

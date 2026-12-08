@@ -22,6 +22,7 @@ SLUG = r"[a-z0-9]+(?:-[a-z0-9]+)*"  # lowercase words joined by single hyphens
 ANY_TEXT = ".*"  # a title's `*`: an H1 is prose (ADR-009)
 
 
+@cache
 def _parts(pattern: str) -> tuple[str, int]:
     """The pattern's prefix and its number of digits."""
     match = ID_PATTERN.fullmatch(pattern)
@@ -37,12 +38,18 @@ def compile_id(pattern: str) -> re.Pattern[str]:
     return re.compile(rf"(?<![\w-]){re.escape(prefix)}\d{{{digits}}}(?!\d)")
 
 
+def id_key(pattern: str | None, value: str) -> str | None:
+    """The form a value is compared to ids in (ADR-005). With no prefix an
+    id is a number, so 14 and 014 are one, and a value that isn't one names
+    none (None); with a prefix, or no id pattern at all, the value as written."""
+    if pattern is None or _parts(pattern)[0]:
+        return value
+    return str(int(value)) if value.isascii() and value.isdigit() else None
+
+
 def same_id(pattern: str, value: str, id: str) -> bool:
-    """Whether a field's value is the id. With no prefix an id is a number,
-    so 14 is 014; with one the value must be the whole id (ADR-005)."""
-    if _parts(pattern)[0]:
-        return value == id
-    return value.isascii() and value.isdigit() and int(value) == int(id)
+    """Whether a field's value is the id."""
+    return id_key(pattern, value) == id_key(pattern, id)
 
 
 def next_id(pattern: str, ids: Iterable[str]) -> str:
