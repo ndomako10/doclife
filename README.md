@@ -43,7 +43,8 @@ your results
 - Checks that a type's file names have one form, such as
   `ADR-001-retry-policy.md` or `2026-03-02-database-outage.md`, and, for
   a type that asks, that its H1 does too, such as `# SOP: Replacing a
-  card`.
+  card`, and that it has the sections it requires, such as a runbook's
+  `## Procedure`.
 - Switches any rule off for the repo, for files matching a glob, or with a
   comment in one document's frontmatter.
 - Writes problems as text, JSON, or GitHub annotations that show on the
@@ -136,6 +137,21 @@ An H1 that names another document's id is reported whatever the form.
 Before 0.3.0, every numbered type's H1 had to start with its id;
 `title = "ADR-NNN*"` keeps that check. The pattern is in
 [ADR-009](docs/ADRs/ADR-009-a-types-h1-in-its-body-table.md).
+
+The same table can require sections, as `## ` headings:
+
+```toml
+[types.runbook.body]
+sections = ["Symptoms", "Procedure", "Rollback*"]  # "*": any text after
+sections-in-order = true     # those present come in this order
+last-section = "Related"     # no ## heading after it
+```
+
+Headings are compared whole, ignoring case and trailing spaces, and
+other headings may come anywhere. A missing one is DL512, and one out of
+order, or after the last section, DL513. Only headings are read, never
+the text under them, and headings in fenced code blocks don't count, for
+the H1 either.
 
 A type's id can also be held in a frontmatter field, and read from a
 folder rather than the file name:
