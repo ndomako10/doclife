@@ -12,5 +12,5 @@ Why doclife is built the way it is.
 | [ADR-006](ADR-006-references-between-documents-by-id.md) | References Between Documents by Id | Provisional |
 | [ADR-007](ADR-007-doclife-list-for-other-tools.md) | `doclife list`, What doclife Knows, for Other Tools | Accepted |
 | [ADR-008](ADR-008-what-doclife-is-for-and-how-it-behaves.md) | What doclife Is For, and How It Behaves | Accepted |
-| [ADR-009](ADR-009-a-types-h1-in-its-body-table.md) | A Type's H1, in Its `body` Table | Accepted |
+| [ADR-009](ADR-009-a-types-h1-in-its-body-table.md) | A Type's H1 and Sections, in Its `body` Table | Provisional |
 | [ADR-010](ADR-010-a-documents-lifecycle-state.md) | A Document's Lifecycle State | Provisional |

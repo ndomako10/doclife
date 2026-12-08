@@ -1,16 +1,16 @@
 ---
 type: adr
 project: doclife
-tags: [settings, body, titles, ids, rules]
+tags: [settings, body, titles, sections, ids, rules]
 date_created: 2026-12-04
-date_modified: 2026-12-04
-status: Accepted
+date_modified: 2026-12-07
+status: Provisional
 ---
 
-# ADR-009: A Type's H1, in Its `body` Table
+# ADR-009: A Type's H1 and Sections, in Its `body` Table
 
 ## Status
-Accepted (2026-12-04)
+Provisional (reopened for #31)
 
 ## Context
 
@@ -32,6 +32,16 @@ test, as both need what only doclife knows: that it has the form the
 type declares, and, for a numbered type, that an id it names is the
 file's own. An H1 that names another document's id is untrue whatever
 form the repo chose.
+
+Some types also need certain sections: a runbook without a procedure,
+or a postmortem without its timeline, isn't the record the type
+promises ([#31](https://github.com/ndomako10/doclife/issues/31)).
+markdownlint's MD043 (`required-headings`) can require headings, but
+one list applies per config file, so per folder, not per type, and it
+demands the whole list, so a document can't add headings of its own
+without a `*` between each. Which headings a document needs depends on
+its type, which only doclife knows: the edge ring of ADR-008's scope
+test, structure only.
 
 ## Decision
 
@@ -78,11 +88,47 @@ form the repo chose.
   whose name has no valid id gets DL501 only, so one mistake isn't
   reported twice, as with DL501 and DL507.
 - **The H1 is the first line starting with `# ` after the frontmatter,**
-  as DL503 reads it today, with trailing spaces ignored. A document
+  outside fenced code blocks, with trailing spaces ignored. A block
+  opens at a line of three or more backticks or tildes and closes at a
+  line of the same character at least as long, as CommonMark has it, so
+  a `# comment` in a shell example isn't taken for the H1
+  ([#59](https://github.com/ndomako10/doclife/issues/59)). A document
   without frontmatter is checked by the type its place supplies (#45).
 - **Checked when the settings load:** an empty `title`, a `*` anywhere
   but the end, the id anywhere but the start, or an unknown key in the
   `body` table is an error naming the key.
+- **A type requires sections with `sections`, in its `body` table.**
+  Each entry is a `## ` heading's text, in `title`'s pattern language
+  without the id: as written, `YYYY-MM-DD` a real date, and `*` at the
+  end for any text after it. Headings are compared whole, ignoring case and
+  trailing spaces, and only `## ` lines outside fenced code blocks
+  count. Other headings may come anywhere.
+
+  ```toml
+  [types.runbook.body]
+  sections = ["Symptoms", "Procedure", "Rollback*"]
+  sections-in-order = true
+  last-section = "Related"
+  ```
+
+- **DL512 `missing-section`** reports each required heading the
+  document lacks, once each, at the H1's line, or line 1 without an H1:
+  `no "## Procedure" section`.
+- **`sections-in-order = true`** (off by default) requires the
+  `sections` present to come in the order listed. **DL513
+  `section-out-of-order`** reports the first heading out of place, once
+  per document: `## Symptoms should come before ## Procedure`. A
+  missing heading is left to DL512, so one mistake isn't reported
+  twice.
+- **`last-section`** names a heading the document must end with, such as
+  `Related`. Missing, it is DL512; present but followed by another `## `
+  heading, it is DL513: `## Related should be the last section`. It may
+  be listed in `sections` or not.
+- **Only the headings are read,** never the text under them: an empty
+  section passes. What a section says is prose, outside the scope test.
+- **Checked when the settings load:** an empty `sections`, an empty or
+  repeated entry, a `*` anywhere but the end, or `sections-in-order`
+  without `sections` is an error naming the key.
 - **The migration is one line.** `title = "ADR-NNN*"` checks what DL503
   checked before: the H1 starts with the file's id. The release notes
   give it for each numbered type that wants today's check.
@@ -105,6 +151,15 @@ None.
   second breaking change, and body checks are opt-in already.
 - **`*` as ADR-005's slug.** Matches file names, but an H1 is prose, with
   capitals, spaces and punctuation.
+- **Required section text, such as a non-empty section or a field
+  under a heading.** Closer to the record, but that reads prose, which
+  ADR-008 leaves to other tools.
+- **One `sections` key whose order always counts.** Simpler, but many
+  repos want the headings without caring how they're arranged, and a
+  separate switch costs one boolean.
+- **Leaving required headings to markdownlint's MD043.** Already
+  exists, but it is configured per folder and demands the whole heading
+  list, not per type with other headings free.
 - **Comparing the H1's text with the file name's title part.** ADR-005
   turned this down for names: retitling would force a rename.
 
@@ -117,12 +172,17 @@ None.
   and drops DL503 from `per-file-ignores`, and still has wrong ids
   caught.
 - `doclife rule` explains DL509, and DL503's explanation changes.
-- The `body` table exists, with one key; more are added only as they
-  pass ADR-008's scope test, such as required sections
-  ([#31](https://github.com/ndomako10/doclife/issues/31)).
+- The `body` table has `title`, `sections`, `sections-in-order` and
+  `last-section`; more are added only as they pass ADR-008's scope test.
+- `doclife rule` explains DL512 and DL513. A repo that used MD043 for a
+  folder of one type can move the list to the type and keep markdownlint
+  for style.
+- DL503 and DL509 no longer misfire on a `# ` line in a code block
+  before the H1.
 
 ## Revisions
 
 - 2026-12-04: written.
 - 2026-12-04: Provisional; the build starts.
 - 2026-12-04: accepted.
+- 2026-12-07: reopened for #31: required sections, their order and a last section; headings in fenced code blocks don't count (#59).
