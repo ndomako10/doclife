@@ -3,14 +3,14 @@ type: adr
 project: doclife
 tags: [settings, body, titles, sections, ids, rules]
 date_created: 2026-12-04
-date_modified: 2026-12-07
-status: Provisional
+date_modified: 2026-12-08
+status: Accepted
 ---
 
 # ADR-009: A Type's H1 and Sections, in Its `body` Table
 
 ## Status
-Provisional (reopened for #31)
+Accepted (2026-12-08)
 
 ## Context
 
@@ -186,3 +186,4 @@ None.
 - 2026-12-04: Provisional; the build starts.
 - 2026-12-04: accepted.
 - 2026-12-07: reopened for #31: required sections, their order and a last section; headings in fenced code blocks don't count (#59).
+- 2026-12-08: accepted again.
