@@ -1,5 +1,7 @@
 """Reading a document's frontmatter."""
 
+import pytest
+
 from doclife.frontmatter import (
     Field,
     body,
@@ -55,6 +57,17 @@ class TestFirstH1:
 
     def test_given_no_h1_gives_none(self):
         assert first_h1("---\ntype: adr\n---\n## Only a section\n") is None
+
+    @pytest.mark.parametrize("fence", ["```", "~~~", "````"])
+    def test_given_a_comment_in_a_fenced_block_before_it_skips_the_block(self, fence):
+        text = f"Intro\n{fence}bash\n# not a heading\n{fence}\n# Title\n"
+
+        assert first_h1(text) == (5, "Title")
+
+    def test_given_a_shorter_fence_inside_a_block_keeps_the_block_open(self):
+        text = "````\n```\n# inside\n```\n````\n# Title\n"
+
+        assert first_h1(text) == (6, "Title")
 
 
 class TestIgnoreComments:

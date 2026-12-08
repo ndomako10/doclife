@@ -5,12 +5,13 @@ the standard library. Indented, comment and bare lines are skipped.
 """
 
 import re
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from datetime import date
 
 DELIMITER = "---"
 H1 = "# "
+CODE_FENCE = re.compile(r" {0,3}(`{3,}|~{3,})")  # opens or closes a fenced block
 ISO_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 IGNORE_COMMENT = re.compile(r"#\s*doclife:\s*ignore\s+(.+)")  # ADR-002
 SELECTOR_SEPARATOR = re.compile(r"[,\s]+")
@@ -99,11 +100,33 @@ def parse_date(value: str) -> date | None:
 
 def first_h1(text: str) -> tuple[int, str] | None:
     """The line number and text of the first H1 after the frontmatter."""
-    lines = text.splitlines()
-    body = 0
-    if lines and lines[0] == DELIMITER and DELIMITER in lines[1:]:
-        body = lines.index(DELIMITER, 1) + 1
-    for number, line in enumerate(lines[body:], start=body + 1):
+    for number, line in _prose_lines(text):
         if line.startswith(H1):
             return number, line[len(H1) :]
     return None
+
+
+def _prose_lines(text: str) -> Iterator[tuple[int, str]]:
+    """Each line after the frontmatter, with its number, outside fenced code
+    blocks, where a line starting with # is code, not a heading. A block
+    closes at a fence of its own character at least as long as its opening
+    one, with nothing after it, as CommonMark has it."""
+    lines = text.splitlines()
+    start = 0
+    if lines and lines[0] == DELIMITER and DELIMITER in lines[1:]:
+        start = lines.index(DELIMITER, 1) + 1
+    opening = None  # the open block's fence
+    for number, line in enumerate(lines[start:], start=start + 1):
+        fence = CODE_FENCE.match(line)
+        if opening is None:
+            if fence:
+                opening = fence[1]
+            else:
+                yield number, line
+        elif (
+            fence
+            and fence[1][0] == opening[0]
+            and len(fence[1]) >= len(opening)
+            and not line[fence.end() :].strip()
+        ):
+            opening = None
