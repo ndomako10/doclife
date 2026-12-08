@@ -3,7 +3,7 @@ type: adr
 project: doclife
 tags: [settings, ids, references, statuses, rules]
 date_created: 2026-12-02
-date_modified: 2026-12-05
+date_modified: 2026-12-07
 status: Provisional
 ---
 
@@ -46,10 +46,10 @@ ADR-002, it adds rather than changes, and needs no major version.
 
 ## Decision
 
-- **References are ids of the type's own pattern, in frontmatter the repo
-  names.** doclife reads frontmatter only (ADR-001), so a link in a
-  document's body is not a reference. A reference resolves within its own
-  type, as DL505 does today.
+- **References are in frontmatter the repo names.** doclife reads
+  frontmatter only (ADR-001), so a link in a document's body is not a
+  reference. An id in a status resolves within the document's own type;
+  a reference field resolves within the type the settings name for it.
 - **A status entry matches a status whole, in ADR-005's pattern
   language** ([#53](https://github.com/ndomako10/doclife/issues/53)),
   as a type's `name` and `title` do: text as written, `*` at the end for
@@ -93,24 +93,49 @@ ADR-002, it adds rather than changes, and needs no major version.
   any text after it. A repo whose statuses carry more, such as
   `Accepted (2026-12-04)`, adds `*` to that entry, or gets DL504; the
   changelog says so.
-- **Built now: the status form (layer 2), under #39.** Layer 1 is
-  designed below, under Open questions, and is built when a repo has a
-  reference field other than `status`.
+- **A type names its reference fields, and the type each points to**
+  (#55), settling layers 1 and 3:
+
+  ```toml
+  [types.vm]
+  references = { host = "asset" }       # host: rack-server-2
+
+  [types.adr]
+  references = { supersedes = "adr" }   # supersedes: ADR-003
+  ```
+
+  - The value names a document of the target type by its id when that
+    type has one, compared as `id-field` compares ids (ADR-005): `14`
+    names plan `014` when the id has no prefix. A target type without an
+    id is named by its documents' file names less `.md`, or with
+    `id-in = "folder"` by their folders' names.
+  - The value is matched whole; one field holds one reference. The
+    frontmatter parser reads flat `key: value` lines, so a YAML list
+    arrives as its text and is reported as naming no document. Lists are
+    #58.
+  - A missing or empty field is left to `required` and DL102.
+  - A target type the settings don't define is an error when they load,
+    as is naming `status`, whose references are set by `statuses`
+    entries.
+  - Naming the type to resolve against settles the shared-pattern
+    question of layer 3: a field never resolves by pattern alone.
+- **A reference that names no document is DL505 `unknown-reference`,**
+  at the field's line, as an id in a status is: the same fault, with the
+  same fix.
+
+  ```
+  host names rack-server-9, which no asset has
+  ```
+- **A document that names itself is DL511 `self-reference`,** in a
+  reference field or in its status, such as ADR-007 "Superseded by
+  ADR-007". A reference to itself says nothing a reader can follow.
+- **A type with `references` needs every document,** as one with an id
+  does: `check` given one file still reads the rest to resolve it.
+- **Built: the status form (layer 2), under #39, and reference fields
+  across types (layers 1 and 3), under #55.**
 
 ## Open questions
 
-- **Which fields hold references (layer 1).** The likely form is a
-  `references` key on a type, listing its reference fields, with a
-  default of `["status"]` so today's DL505 is unchanged:
-  `references = ["status", "supersedes"]`. Every id of the type's
-  pattern found in those fields must resolve (DL505). It is built when an
-  adopting repo has a field such as `supersedes` or `related`; none does
-  today.
-- **References across types (layer 3).** An incident record citing an
-  ADR needs the id pattern to say which type it points to, and two types
-  may share a pattern today. Settled when a repo cites across types, by
-  choosing how a shared pattern resolves: refused when the settings load,
-  or resolved against every type with that pattern.
 - **Relationships both ways (layer 4).** It needs the repo to declare
   pairs of forms that are each other's inverse, such as "Superseded by"
   and "Supersedes". Settled only if a repo asks for it; it is the most
@@ -146,10 +171,17 @@ ADR-002, it adds rather than changes, and needs no major version.
 - **Reporting it as DL505.** Turned down: DL505 means the id named
   doesn't exist, which is a different fault with a different fix.
   Separate codes can be switched off separately.
-- **Reporting a document that names itself,** such as ADR-007
-  "Superseded by ADR-007", with the status form. It's one comparison in
-  the same check, but beyond what #39 asks, and no adopting repo has hit
-  it. Left until someone asks; it would be a new DL5xx reference rule.
+- **A list of reference fields resolving within the type's own
+  pattern,** `references = ["status", "supersedes"]`, the form first
+  sketched here. It can't name a type without an id, such as an asset
+  named by its file name, and needs a rule for a pattern two types
+  share. Naming the target type covers both.
+- **Any id of a known pattern found in the field,** as a status is
+  searched. A field holding only a reference gains nothing from search,
+  and a type without an id has no pattern to search for.
+- **Its own rule for an unknown target.** Turned down: an unknown id in
+  a status and an unknown name in a field are one fault, fixed the same
+  way, and a repo switching DL505 off means both.
 - **Building every layer now.** Turned down: no adopting repo has a
   reference field other than `status`, cross-type citations or two-way
   relationships. Each layer adds to the settings, so it can wait for a
@@ -163,7 +195,9 @@ ADR-002, it adds rather than changes, and needs no major version.
 - An adopting repo replacing its own checker gets this check by rewriting
   its "Superseded by" entry.
 - The DL5xx group now covers references as well as ids and indexes:
-  DL505 for one that doesn't resolve, DL508 for one that's missing.
+  DL505 for one that doesn't resolve, DL508 for one that's missing,
+  DL511 for one that names its own document.
+- A reference field holds one value until the parser reads lists (#58).
 
 ## Revisions
 
@@ -175,3 +209,6 @@ ADR-002, it adds rather than changes, and needs no major version.
 - 2026-12-05: a status entry matches a status whole, with `*` at the end
   for any text and `YYYY-MM-DD` for a date, and the entry with the most
   fixed text wins an overlap (#53); a breaking change before 1.0.
+- 2026-12-07: reference fields naming their target type, by id or file
+  name, for #55; DL505 at the field's line and DL511 for a document that
+  names itself. Layers 1 and 3 move from Open questions to Decision.
