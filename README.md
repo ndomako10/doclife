@@ -266,6 +266,16 @@ review = false
 A runbook in Draft or Retired isn't due for review and needs no
 `last_reviewed`. When a commit moves it to Active, `stamp` sets
 `last_reviewed` to today: making it active is someone vouching for it.
+
+To start reviews on a repo that already has documents:
+
+1. Set `review` on a type, and on its statuses, as above.
+2. `doclife backfill` writes `last_reviewed: never` on each document
+   that's reviewed and has none.
+3. `doclife review-due docs/runbooks` shows one folder's backlog.
+4. `doclife review docs/runbooks` once they're checked: it sets
+   `last_reviewed` to today in each, and refuses a document that isn't
+   reviewed, by its type and status, leaving it as it is.
 A status that matches no entry is reported (DL504) and nothing more.
 Why it works this way is in
 [ADR-010](docs/ADRs/ADR-010-a-documents-lifecycle-state.md).
@@ -286,7 +296,8 @@ status that must name another document, such as
 | `doclife check [PATH...]` | Reports problems in the given documents, or in every tracked one. `--output-format text\|json\|github`. `--fix` adds the entries indexes are missing; `--fix --diff` shows them. |
 | `doclife stamp PATH...` | Sets `date_modified` to today in the given documents, and `last_reviewed` in each one a change makes reviewed. |
 | `doclife backfill [PATH...]` | Adds the date fields documents are missing, from git history: `date_created` from the commit that added the file, `date_modified` today or from the last body change, and `last_reviewed: never` where reviewed. Never changes a value. `--diff` to see what it would add. |
-| `doclife review-due` | Lists documents due for review. `--output-format text\|json\|markdown`: json gives each one's `reason` (`never` or `overdue`), and markdown a checklist for an issue. `--exit-zero` to report without failing. |
+| `doclife review PATH...` | Sets `last_reviewed` to today in the given documents, or those under the given folders, once a person has checked them. Refuses a document that isn't reviewed. |
+| `doclife review-due [PATH...]` | Lists documents due for review, under the given files or folders, or every tracked one. `--output-format text\|json\|markdown`: json gives each one's `reason` (`never` or `overdue`), and markdown a checklist for an issue. `--exit-zero` to report without failing. |
 | `doclife next-id TYPE` | Prints the next free id for a numbered type, such as `ADR-012`. |
 | `doclife list [PATH...]` | Lists each document's type, label, id, status and whether it's reviewed, for other tools. `--output-format text\|json` |
 | `doclife rule CODE\|NAME` | Explains a rule, such as `doclife rule DL304` or `doclife rule modified-before-commit`. |
@@ -294,7 +305,8 @@ status that must name another document, such as
 Each exits 0 when all is well, 1 when it finds problems or documents due
 for review, and 2 when it can't run, such as with no `doclife.toml`.
 `backfill` exits 1 when it has a date it can't know in a shallow clone,
-or with `--diff` when it would add anything. `check --fix` exits on the
+or with `--diff` when it would add anything. `review` exits 1 when it
+refused a document. `check --fix` exits on the
 problems it couldn't fix, and `check --fix --diff` exits 1 when it would
 change a file.
 
