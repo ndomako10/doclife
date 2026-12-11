@@ -55,6 +55,7 @@ class Body:
     sections: tuple[str, ...] = ()  # level-2 headings each document needs
     sections_in_order: bool = False  # the sections present come as listed
     last_section: str | None = None  # a heading each document ends with
+    template: str | None = None  # the file a new one's body starts from
 
     @property
     def reads(self) -> bool:
@@ -193,6 +194,7 @@ _BODY = {
     "sections": (_STRINGS, False),
     "sections-in-order": (_BOOLEAN, False),
     "last-section": (_STRING, False),
+    "template": (_STRING, False),
 }
 _STATUS = {"review": (_BOOLEAN, True)}  # required: an empty table says nothing
 _TOP_TABLES = {"label", "places", "types", "per-file-ignores"}

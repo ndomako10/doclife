@@ -13,6 +13,13 @@ def git(root, *args: str) -> str:
     ).stdout.decode("utf-8")
 
 
+def put(root, name: str, content: str | bytes) -> None:
+    path = root / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    data = content.encode("utf-8") if isinstance(content, str) else content
+    path.write_bytes(data)
+
+
 @pytest.fixture
 def git_repo(tmp_path, monkeypatch):
     """An empty git repo as the current folder; commits get a fixed date."""

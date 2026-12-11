@@ -6,7 +6,7 @@ import sys
 from datetime import date
 
 import pytest
-from conftest import git
+from conftest import git, put
 
 from doclife.cli import main
 from doclife.git import git_version
@@ -24,13 +24,6 @@ def blob(root, name: str) -> bytes:
     return subprocess.run(
         ["git", "cat-file", "blob", name], cwd=root, check=True, capture_output=True
     ).stdout
-
-
-def put(root, name: str, content: str | bytes) -> None:
-    path = root / name
-    path.parent.mkdir(parents=True, exist_ok=True)
-    data = content.encode("utf-8") if isinstance(content, str) else content
-    path.write_bytes(data)
 
 
 def stage(root, name: str, content: str | bytes) -> None:

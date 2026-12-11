@@ -42,6 +42,7 @@ from doclife.git import (
     write_staged,
 )
 from doclife.ids import (
+    document_to_supersede,
     index_files,
     needs_every_document,
     next_free_id,
@@ -52,6 +53,14 @@ from doclife.install import install_hooks, uninstall_hooks
 from doclife.listing import list_documents
 from doclife.modified import last_body_change
 from doclife.names import comparable
+from doclife.new import (
+    document_path,
+    document_place,
+    document_text,
+    starting_status,
+    superseded_status,
+    type_folder,
+)
 from doclife.output import (
     DUE_FORMATS,
     FORMATS,
@@ -69,6 +78,7 @@ from doclife.settings import (
     Settings,
     SettingsError,
     SettingsNotFound,
+    TypeRules,
     find_settings,
     load_settings,
 )
@@ -196,6 +206,32 @@ def main(argv: Sequence[str] | None = None, *, today: date | None = None) -> int
         help="print the next free id for a numbered type",
     )
     next_free.add_argument("type", metavar="TYPE")
+    fresh = commands.add_parser(
+        "new",
+        parents=[configured],
+        help="start a document: its file name, frontmatter and H1",
+    )
+    fresh.add_argument("type", metavar="TYPE")
+    fresh.add_argument("title", metavar="TITLE")
+    fresh.add_argument(
+        "--folder",
+        type=Path,
+        metavar="PATH",
+        help="where to put it (default: the folder of the place for its type)",
+    )
+    fresh.add_argument(
+        "--status", help="its status (default: the first its type allows)"
+    )
+    fresh.add_argument(
+        "--supersedes",
+        metavar="ID",
+        help="the document it replaces, whose status is set to name it",
+    )
+    fresh.add_argument(
+        "--supersedes-status",
+        metavar="ENTRY",
+        help="with --supersedes, the status entry to set, when several name an id",
+    )
     listing = commands.add_parser(
         "list",
         parents=[configured],
@@ -218,6 +254,8 @@ def main(argv: Sequence[str] | None = None, *, today: date | None = None) -> int
         [bool(args.paths), args.staged, args.committed].count(True) != 1
     ):
         parser.error("stamp takes one of PATH..., --staged or --committed")
+    if args.command == "new" and args.supersedes_status and not args.supersedes:
+        parser.error("--supersedes-status needs --supersedes")
 
     try:
         if args.command == "rule":
@@ -259,6 +297,8 @@ def main(argv: Sequence[str] | None = None, *, today: date | None = None) -> int
             return _list(args.paths, settings, root, args.output_format)
         if args.command == "next-id":
             return _next_id(args.type, settings, root)
+        if args.command == "new":
+            return _new(args, settings, root, today)
         if args.command == "review":
             return _review(args.paths, settings, root, today)
         return _review_due(
@@ -270,25 +310,51 @@ def main(argv: Sequence[str] | None = None, *, today: date | None = None) -> int
 
 
 def _next_id(kind: str, settings: Settings, root: Path) -> int:
-    """Print one past the highest id the type uses in the working tree, its
-    index or any branch (#24). An id taken only on another branch is named
-    on stderr, so stdout stays the id alone for scripts."""
-    rules = settings.types.get(kind)
-    if rules is None:
-        raise _Failure(f"no type {kind!r} in the settings")
+    """Print the type's next free id."""
+    rules = _rules(kind, settings)
     if not rules.id:
         raise _Failure(f"type {kind!r} has no id")
-
-    def numbered(paths: Iterable[str]) -> list[str]:
-        return [p for p in paths if is_document(p, settings) and path_id(p, rules)]
-
     listed = working_tree_files(root)
-    here = parse_documents(_documents(root, settings, numbered(listed)), settings)
+    here = _numbered(rules, settings, root, listed)
+    print(_free_id(kind, rules, settings, root, listed, here))
+    return EXIT_OK
+
+
+def _rules(kind: str, settings: Settings) -> TypeRules:
+    if kind not in settings.types:
+        raise _Failure(f"no type {kind!r} in the settings")
+    return settings.types[kind]
+
+
+def _with_ids(paths: Iterable[str], rules: TypeRules, settings: Settings) -> list[str]:
+    """The documents among the paths whose names start with the type's id."""
+    return [p for p in paths if is_document(p, settings) and path_id(p, rules)]
+
+
+def _numbered(
+    rules: TypeRules, settings: Settings, root: Path, listed: list[str]
+) -> dict[str, Document]:
+    """The working tree's documents whose names start with the type's id."""
+    names = _with_ids(listed, rules, settings)
+    return parse_documents(_documents(root, settings, names), settings)
+
+
+def _free_id(
+    kind: str,
+    rules: TypeRules,
+    settings: Settings,
+    root: Path,
+    listed: list[str],
+    here: Mapping[str, Document],
+) -> str:
+    """One past the highest id the type uses in the working tree, its
+    index or any branch (#24). An id taken only on another branch is named
+    on stderr, so stdout stays the id alone for scripts."""
     index = ""
     if rules.index:
         index = _read_indexes(root, {rules.index}, listed).get(rules.index, "")
     on_branches = {
-        branch: {path: files[path] for path in numbered(files)}
+        branch: {path: files[path] for path in _with_ids(files, rules, settings)}
         for branch, files in files_on_branches(root).items()
     }
     oids = (oid for files in on_branches.values() for oid in files.values())
@@ -303,9 +369,53 @@ def _next_id(kind: str, settings: Settings, root: Path) -> int:
         found, elsewhere = next_free_id(kind, rules, here, index, branches)
     except ValueError as error:
         raise _Failure(str(error)) from None
-    print(found)
     if elsewhere:
         print("{} is taken on {}".format(*elsewhere), file=sys.stderr)
+    return found
+
+
+def _new(args: argparse.Namespace, settings: Settings, root: Path, today: date) -> int:
+    """Write a new document and print its path; with --supersedes, set the
+    status of the one it replaces too (#30). Everything is worked out
+    before anything is written, so a refusal changes nothing."""
+    kind, title = args.type, " ".join(args.title.split())
+    rules = _rules(kind, settings)
+    listed = working_tree_files(root) if rules.id else []
+    here = _numbered(rules, settings, root, listed)
+    old = id = template = None
+    try:
+        if args.supersedes:
+            old = document_to_supersede(kind, rules, args.supersedes, here)
+        if args.folder:
+            folder = _repo_name(args.folder, root)
+        else:
+            folder = type_folder(kind, settings)
+        if rules.id:
+            id = _free_id(kind, rules, settings, root, listed, here)
+        path = document_path(folder, rules, id, title, today)
+        place = document_place(path, kind, settings)
+        status = starting_status(kind, rules, place, args.status)
+        if old:
+            ended = superseded_status(rules, args.supersedes_status, id, today)
+    except ValueError as error:
+        raise _Failure(str(error)) from None
+    if rules.body.template:
+        if not (root / rules.body.template).is_file():
+            raise _Failure(f"{rules.body.template}: no such template")
+        template = _read(root, rules.body.template).replace("\r\n", "\n")
+    text = document_text(kind, rules, place, id, title, status, template, today)
+
+    shown_as = shown(root, path)
+    (root / path).parent.mkdir(parents=True, exist_ok=True)
+    try:
+        with (root / path).open("xb") as file:  # never over another
+            file.write(text.encode("utf-8"))
+    except FileExistsError:
+        raise _Failure(f"{shown_as} already exists") from None
+    if old:
+        set_fields_in_file(root / old, {STATUS: ended})
+        print(f"{shown(root, old)}: status {ended}", file=sys.stderr)
+    print(shown_as)
     return EXIT_OK
 
 
