@@ -4,13 +4,13 @@ project: doclife
 tags: [lifecycle, review, statuses, supersession, settings]
 date_created: 2026-12-04
 date_modified: 2026-12-11
-status: Provisional
+status: Accepted
 ---
 
 # ADR-010: A Document's Lifecycle State
 
 ## Status
-Provisional
+Accepted (2026-12-11)
 
 ## Context
 
@@ -250,3 +250,4 @@ None.
 - 2026-12-11: what `review` prints is settled in ADR-002 for #50: a line per document on stderr, as `stamp` reports, and no `--output-format`.
 - 2026-12-11: for #30, `--supersedes-status` picks the entry, and a cycle
   is DL514.
+- 2026-12-11: accepted.

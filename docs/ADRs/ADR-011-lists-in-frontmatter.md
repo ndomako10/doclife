@@ -4,13 +4,13 @@ project: doclife
 tags: [frontmatter, parser, lists, references, rules]
 date_created: 2026-12-11
 date_modified: 2026-12-11
-status: Provisional
+status: Accepted
 ---
 
 # ADR-011: Lists in Frontmatter
 
 ## Status
-Provisional
+Accepted (2026-12-11)
 
 ## Context
 
@@ -91,3 +91,4 @@ None.
 ## Revisions
 
 - 2026-12-11: written; Provisional, as the build starts with it.
+- 2026-12-11: accepted.

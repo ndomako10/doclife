@@ -4,13 +4,13 @@ project: doclife
 tags: [cli, diagnostics, exit-codes, rule-codes, output-format]
 date_created: 2026-12-01
 date_modified: 2026-12-11
-status: Provisional
+status: Accepted
 ---
 
 # ADR-002: Behave Like Git and Linters on the Command Line
 
 ## Status
-Provisional (reopened for #30)
+Accepted (2026-12-11)
 
 ## Context
 
@@ -395,3 +395,4 @@ None.
   `--committed`, and `install` and `uninstall`.
 - 2026-12-11: accepted again.
 - 2026-12-11: reopened to Provisional for #30: `new`.
+- 2026-12-11: accepted again.
