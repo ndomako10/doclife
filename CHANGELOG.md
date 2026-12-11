@@ -4,6 +4,15 @@ All notable changes to doclife are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.0] - 2026-12-11
+
+### Added
+
+- **frontmatter:** Read lists, with DL105 for a list where one value goes
+- **cli:** Add review, recording that documents were checked
+- **stamp:** Stamp a commit on the first try, with doclife install
+- **Breaking:** **ids:** Report statuses that lead back to their own document, as DL514
+- **new:** Start a document from the settings, with doclife new
 ## [0.4.0] - 2026-12-11
 
 ### Added
