@@ -5,6 +5,7 @@ from datetime import date
 from importlib.metadata import version
 
 import pytest
+from conftest import git
 
 from doclife.cli import main
 from doclife.git import GitError
@@ -706,10 +707,6 @@ id = "ADR-NNN"
 def numbered(kind: str, name: str) -> tuple[str, str]:
     """A document of `kind` in docs/ADRs, its H1 the file's id."""
     return f"docs/ADRs/{name}", f"---\ntype: {kind}\n---\n# {name[:7]}: A\n"
-
-
-def git(root, *args: str) -> None:
-    subprocess.run(["git", *args], cwd=root, check=True, capture_output=True)
 
 
 def committed(root, *documents: tuple[str, str]) -> None:

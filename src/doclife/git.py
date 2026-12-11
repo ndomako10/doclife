@@ -1,20 +1,33 @@
-"""What doclife reads from git."""
+"""Everything doclife asks of git: what it reads, and the staged files and
+config it writes."""
 
+import re
 import subprocess
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from datetime import date
 from pathlib import Path
+from typing import NamedTuple
 
 COMMIT_MARK = "@"  # starts each commit's date line, so it can't be a path
 # git log's decoration for a shallow clone's boundary commit, which it shows
 # as adding every file, so the dates it gives are wrong (#41).
 SHALLOW_BOUNDARY = "grafted"
-NOT_FOUND = 1  # git rev-parse --verify --quiet's exit code for a missing name
+NOT_FOUND = 1  # git rev-parse --verify --quiet's and config's for a missing name
+REGULAR_FILE = "100"  # starts a file's mode; a symlink or submodule has another
 MISSING = b" missing"  # ends git cat-file --batch's line for a name it can't find
 
 # A commit's date, and a file's text before it (None where it added the file)
 # and after it.
 Change = tuple[date | None, str | None, str]
+
+
+class GitFile(NamedTuple):
+    """A file git holds, staged or committed."""
+
+    path: str  # from root
+    mode: str
+    oid: str
+    before: str | None = None  # in a change, the oid it had, None when added
 
 
 class GitError(Exception):
@@ -141,12 +154,25 @@ def files_on_branches(root: Path) -> dict[str, dict[str, str]]:
 def read_blobs(root: Path, names: Iterable[str]) -> dict[str, str]:
     """Each blob's text by the name given, an oid or a "commit:path", read
     with one git process. A name git can't find is left out."""
+    return {
+        name: blob_text(data) for name, data in read_blob_bytes(root, names).items()
+    }
+
+
+def blob_text(data: bytes) -> str:
+    """A blob as text to read, not to write back: less any byte order mark,
+    with a stand-in for what isn't UTF-8."""
+    return data.decode("utf-8-sig", "replace")
+
+
+def read_blob_bytes(root: Path, names: Iterable[str]) -> dict[str, bytes]:
+    """read_blobs, as the bytes git holds."""
     names = list(dict.fromkeys(names))
     if not names:
         return {}
     asked = "".join(f"{name}\n" for name in names)
     output = _run(["git", "cat-file", "--batch"], root, stdin=asked.encode())
-    texts, at = {}, 0
+    found, at = {}, 0
     for name in names:
         # Each object is "<oid> blob <size>\n<bytes>\n"; a name git can't
         # find is "<name> missing\n".
@@ -156,9 +182,9 @@ def read_blobs(root: Path, names: Iterable[str]) -> dict[str, str]:
             at = end + 1
             continue
         size = int(header.rsplit(b" ", 1)[1])
-        texts[name] = output[end + 1 : end + 1 + size].decode("utf-8-sig", "replace")
+        found[name] = output[end + 1 : end + 1 + size]
         at = end + 1 + size + 1
-    return texts
+    return found
 
 
 def file_history(root: Path, paths: Iterable[str]) -> dict[str, list[Change]]:
@@ -251,6 +277,93 @@ def committed_texts(root: Path, paths: Iterable[str]) -> dict[str, str | None]:
     return {path: texts.get(name) for path, name in names.items()}
 
 
+def staged_changes(root: Path) -> list[GitFile]:
+    """The files under root the next commit adds or changes, as staged. In
+    a merge, less those staged as they are on the branch merged in, which
+    the commit only brings across."""
+    staged = ["git", "diff", "--cached"]
+    changes = _changed_files(staged, root)
+    merging = ["git", "rev-parse", "--verify", "--quiet", "MERGE_HEAD"]
+    if changes and _git(merging, root, missing_ok=True):
+        differ = {file.path for file in _changed_files([*staged, "MERGE_HEAD"], root)}
+        changes = [file for file in changes if file.path in differ]
+    return changes
+
+
+def last_commit_changes(root: Path) -> list[GitFile]:
+    """The files under root that HEAD's commit added or changed, against
+    its first parent."""
+    command = ["git", "diff-tree", "-r", "--root", "--no-commit-id"]
+    return _changed_files([*command, "--diff-merges=first-parent", "HEAD"], root)
+
+
+def _changed_files(command: list[str], root: Path) -> list[GitFile]:
+    """The regular files a git diff command says were added or changed,
+    each under its new name when it was renamed."""
+    options = ["--raw", "-z", "--no-abbrev", "-M", "--relative", "--diff-filter=AMR"]
+    parts = iter(_paths(_git([*command, *options], root)))
+    files = []
+    for info in parts:  # ":<old mode> <mode> <old oid> <oid> <status>", its path
+        _, mode, before, oid, status = info.split(" ")
+        path = next(parts)
+        if status.startswith("R"):  # that was its old path
+            path = next(parts)
+        if mode.startswith(REGULAR_FILE):
+            files.append(
+                GitFile(path, mode, oid, before if before.strip("0") else None)
+            )
+    return files
+
+
+def staged_files(root: Path, paths: Iterable[str]) -> list[GitFile]:
+    """The staged copy of each file that has one, by its path from root."""
+    paths = list(paths)
+    if not paths:
+        return []
+    command = ["git", "--literal-pathspecs", "ls-files", "-s", "-z", "--", *paths]
+    files = []
+    for entry in _paths(_git(command, root)):
+        info, path = entry.split("\t", 1)  # "<mode> <oid> <stage>\t<path>"
+        mode, oid, _ = info.split(" ")
+        files.append(GitFile(path, mode, oid))
+    return files
+
+
+def write_staged(root: Path, contents: Mapping[GitFile, bytes]) -> None:
+    """Replace what's staged for each file, leaving the working copy."""
+    if not contents:
+        return
+    prefix = repo_prefix(root)  # --index-info takes paths from the top folder
+    store = ["git", "hash-object", "-w", "--stdin"]
+    entries = ""
+    for file, data in contents.items():
+        oid = _run(store, root, stdin=data).decode("ascii").strip()
+        entries += f"{file.mode} {oid}\t{prefix}{file.path}\0"
+    update = ["git", "update-index", "-z", "--index-info"]
+    _run(update, root, stdin=entries.encode("utf-8"))
+
+
+def git_version() -> tuple[int, int]:
+    """git's major and minor version."""
+    said = _git(["git", "version"], Path.cwd())
+    found = re.search(r"(\d+)\.(\d+)", said)
+    if found is None:
+        raise GitError(f"can't read git's version in {said.strip()!r}")
+    return int(found[1]), int(found[2])
+
+
+def set_config(root: Path, key: str, value: str) -> None:
+    """Set a value in the clone's own git config."""
+    _git(["git", "config", "--local", "--replace-all", key, value], root)
+
+
+def remove_config(root: Path, section: str) -> None:
+    """Remove a section from the clone's own git config, if it's there."""
+    has = ["git", "config", "--local", "--get-regexp", f"^{re.escape(section)}\\."]
+    if _git(has, root, missing_ok=True):
+        _git(["git", "config", "--local", "--remove-section", section], root)
+
+
 def repo_prefix(root: Path) -> str:
     """root's folder from the repo's top one, ending in /: "cfg/", or ""
     at the top."""
@@ -274,8 +387,8 @@ def _run(
     stdin: bytes | None = None,
     missing_ok: bool = False,
 ) -> bytes:
-    """git's output; empty, with missing_ok, when rev-parse finds no such
-    name."""
+    """git's output; empty, with missing_ok, when rev-parse or config finds
+    no such name."""
     try:
         return subprocess.run(
             command, cwd=root, input=stdin, capture_output=True, check=True

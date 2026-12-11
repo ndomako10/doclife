@@ -64,6 +64,15 @@ def _insert_at(lines: list[str], fields: Mapping, key: str) -> int:
     return next(i for i, line in enumerate(lines[1:], 1) if line.strip() == DELIMITER)
 
 
+def set_fields_in_file(path: Path, values: Mapping[str, str]) -> bool:
+    """set_fields for a file, in place; whether it changed."""
+    text = set_fields(read_file(path), values)
+    if text is None:
+        return False
+    write_file(path, text)
+    return True
+
+
 def add_index_entries(text: str, entries: list[str]) -> str | None:
     """The index's text with each entry added after the list that follows
     its first marker, or None when it has no marker. The list runs past
@@ -113,6 +122,10 @@ def read_file(path: Path) -> str:
 def write_file(path: Path, text: str) -> None:
     """Write the text over the file, keeping a byte order mark if the file
     has one, and not adding one if it doesn't."""
-    with path.open("rb") as file:
-        bom = file.read(len(codecs.BOM_UTF8)) == codecs.BOM_UTF8
-    path.write_bytes(text.encode("utf-8-sig" if bom else "utf-8"))
+    path.write_bytes(encoded(text, path.read_bytes()))
+
+
+def encoded(text: str, original: bytes) -> bytes:
+    """The text as bytes, with a byte order mark if the original has one."""
+    bom = original.startswith(codecs.BOM_UTF8)
+    return text.encode("utf-8-sig" if bom else "utf-8")

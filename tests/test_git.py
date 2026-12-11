@@ -6,6 +6,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pytest
+from conftest import git
 
 from doclife.git import (
     GitError,
@@ -240,10 +241,6 @@ class TestWorkingTreeFiles:
             "--exclude-standard",
         ]
         assert run.call_args.kwargs["cwd"] == ROOT
-
-
-def git(root, *args: str) -> None:
-    subprocess.run(["git", *args], cwd=root, check=True, capture_output=True)
 
 
 class TestOtherBranches:

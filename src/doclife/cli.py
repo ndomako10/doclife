@@ -3,7 +3,7 @@
 import argparse
 import difflib
 import sys
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from datetime import date
 from importlib.metadata import version
 from pathlib import Path
@@ -16,6 +16,7 @@ from doclife.frontmatter import (
     MODIFIED,
     REVIEWED,
     STATUS,
+    Document,
     body,
     field_value,
     parse_date,
@@ -23,15 +24,22 @@ from doclife.frontmatter import (
 )
 from doclife.git import (
     GitError,
+    GitFile,
     added_dates,
+    blob_text,
     committed_texts,
     file_history,
     files_on_branches,
+    last_commit_changes,
     last_commit_dates,
+    read_blob_bytes,
     read_blobs,
     repo_prefix,
+    staged_changes,
+    staged_files,
     tracked_files,
     working_tree_files,
+    write_staged,
 )
 from doclife.ids import (
     index_files,
@@ -40,6 +48,7 @@ from doclife.ids import (
     path_id,
     reads_folder_indexes,
 )
+from doclife.install import install_hooks, uninstall_hooks
 from doclife.listing import list_documents
 from doclife.modified import last_body_change
 from doclife.names import comparable
@@ -59,11 +68,20 @@ from doclife.settings import (
     BODY_CHANGE,
     Settings,
     SettingsError,
+    SettingsNotFound,
     find_settings,
     load_settings,
 )
-from doclife.stamp import fields_to_stamp, stamp_file, stamp_text
-from doclife.writing import INDEX_MARKER, add_index_entries, read_file, write_file
+from doclife.stamp import changes_to_stamp, stamp_file, stamp_text
+from doclife.writing import (
+    INDEX_MARKER,
+    add_index_entries,
+    encoded,
+    read_file,
+    set_fields,
+    set_fields_in_file,
+    write_file,
+)
 
 EXIT_OK = 0
 EXIT_FOUND = 1  # problems found, documents due for review, or dates to add
@@ -121,7 +139,23 @@ def main(argv: Sequence[str] | None = None, *, today: date | None = None) -> int
         parents=[configured],
         help="set date_modified to today in the given documents",
     )
-    stamp.add_argument("paths", nargs="+", type=Path, metavar="PATH")
+    stamp.add_argument("paths", nargs="*", type=Path, metavar="PATH")
+    stamp.add_argument(
+        "--staged",
+        action="store_true",
+        help="stamp the staged documents, in their staged copies only",
+    )
+    stamp.add_argument(
+        "--committed",
+        action="store_true",
+        help="copy the dates the last commit stamped into the working copies",
+    )
+    commands.add_parser(
+        "install",
+        parents=[configured],
+        help="add git hooks to this clone that stamp each commit",
+    )
+    commands.add_parser("uninstall", help="remove the hooks install added")
     backfill = commands.add_parser(
         "backfill",
         parents=[configured],
@@ -179,12 +213,25 @@ def main(argv: Sequence[str] | None = None, *, today: date | None = None) -> int
     args = parser.parse_args(argv)
     if args.command == "check" and args.diff and not args.fix:
         parser.error("--diff needs --fix")
+    from_hook = args.command == "stamp" and (args.staged or args.committed)
+    if args.command == "stamp" and (
+        [bool(args.paths), args.staged, args.committed].count(True) != 1
+    ):
+        parser.error("stamp takes one of PATH..., --staged or --committed")
 
     try:
         if args.command == "rule":
             return _rule(args.selector)
-        settings_path = args.config or find_settings(Path.cwd())
-        settings = load_settings(settings_path)
+        if args.command == "uninstall":
+            uninstall_hooks(Path.cwd())
+            return EXIT_OK
+        try:
+            settings_path = args.config or find_settings(Path.cwd())
+            settings = load_settings(settings_path)
+        except SettingsNotFound:
+            if from_hook:  # a branch from before the repo used doclife
+                return EXIT_OK
+            raise
         root = settings_path.parent
         today = today or date.today()
         if args.command == "check":
@@ -197,7 +244,14 @@ def main(argv: Sequence[str] | None = None, *, today: date | None = None) -> int
                 args.fix,
                 args.diff,
             )
+        if args.command == "install":
+            install_hooks(settings_path)
+            return EXIT_OK
         if args.command == "stamp":
+            if args.staged:
+                return _stamp_staged(settings, root, today)
+            if args.committed:
+                return _stamp_committed(settings, root)
             return _stamp(args.paths, settings, root, today)
         if args.command == "backfill":
             return _backfill(args.paths, settings, root, today, args.diff)
@@ -408,22 +462,88 @@ def _stamp(paths: list[Path], settings: Settings, root: Path, today: date) -> in
     reviewable = any(rules.reviewable for rules in settings.types.values())
     if settings.modified_on == BODY_CHANGE or reviewable:
         at_head = committed_texts(root, names)
-    now = parse_documents({name: _read(root, name) for name in names}, settings)
+    now = {name: _read(root, name) for name in names}
     head = {name: text for name, text in at_head.items() if text is not None}
-    before = parse_documents(head, settings)
+    changes = changes_to_stamp(head, now, settings)
     for path, name in given:
-        keys = fields_to_stamp(before.get(name), now[name], settings)
-        if not stamp_file(path, today, keys):
-            continue
-        print(f"stamped {path.as_posix()}", file=sys.stderr)
-        if REVIEWED in keys:
-            why = field_value(now[name].fields, STATUS) or f"type {now[name].type}"
-            print(
-                f"{path.as_posix()}: last_reviewed set to {today},"
-                f" as {why} is reviewed",
-                file=sys.stderr,
-            )
+        document, keys = changes[name]
+        if stamp_file(path, today, keys):
+            _report_stamped(path.as_posix(), document, keys, today)
     return EXIT_OK
+
+
+def _report_stamped(
+    shown_as: str, document: Document, keys: list[str], today: date
+) -> None:
+    print(f"stamped {shown_as}", file=sys.stderr)
+    if REVIEWED in keys:
+        why = field_value(document.fields, STATUS) or f"type {document.type}"
+        print(
+            f"{shown_as}: last_reviewed set to {today}, as {why} is reviewed",
+            file=sys.stderr,
+        )
+
+
+def _stamp_staged(settings: Settings, root: Path, today: date) -> int:
+    """_stamp for the staged copy of each document the next commit
+    changes, for a hook that runs before it (#43)."""
+    contents = {}
+    for file, data, document, keys in _changed(staged_changes(root), settings, root):
+        values = dict.fromkeys(keys, today.isoformat())
+        stamped = _set_in_bytes(data, values, shown(root, file.path))
+        if stamped is not None:
+            contents[file] = stamped
+            _report_stamped(shown(root, file.path), document, keys, today)
+    write_staged(root, contents)
+    return EXIT_OK
+
+
+def _stamp_committed(settings: Settings, root: Path) -> int:
+    """The dates the last commit set, copied from it into the working and
+    staged copies, for a hook that runs after it (#43)."""
+    committed = {}
+    dates = {}
+    for file, _, document, keys in _changed(last_commit_changes(root), settings, root):
+        found = {key: field_value(document.fields, key) for key in keys}
+        values = {key: day for key, day in found.items() if day}
+        if (root / file.path).is_file():
+            set_fields_in_file(root / file.path, values)
+        committed[file.path] = file.oid
+        dates[file.path] = values
+    staged = [f for f in staged_files(root, dates) if f.oid != committed[f.path]]
+    blobs = read_blob_bytes(root, [file.oid for file in staged])
+    contents = {}
+    for file in staged:
+        name = shown(root, file.path)
+        data = _set_in_bytes(blobs[file.oid], dates[file.path], name)
+        if data is not None:
+            contents[file] = data
+    write_staged(root, contents)
+    return EXIT_OK
+
+
+def _changed(
+    files: list[GitFile], settings: Settings, root: Path
+) -> list[tuple[GitFile, bytes, Document, list[str]]]:
+    """Each document among the files a commit changes, as bytes and
+    parsed, and the date fields its change sets."""
+    files = [file for file in files if is_document(file.path, settings)]
+    oids = [oid for file in files for oid in (file.before, file.oid) if oid]
+    blobs = read_blob_bytes(root, oids)
+    texts = {oid: blob_text(data) for oid, data in blobs.items()}
+    before = {file.path: texts[file.before] for file in files if file.before}
+    after = {file.path: texts[file.oid] for file in files}
+    changes = changes_to_stamp(before, after, settings)
+    return [(file, blobs[file.oid], *changes[file.path]) for file in files]
+
+
+def _set_in_bytes(data: bytes, values: Mapping[str, str], name: str) -> bytes | None:
+    """set_fields for a document as git holds it."""
+    try:
+        text = set_fields(data.decode("utf-8-sig"), values)
+    except UnicodeDecodeError:
+        raise _Failure(f"{name}: not UTF-8") from None
+    return None if text is None else encoded(text, data)
 
 
 def _backfill(

@@ -1,14 +1,15 @@
 """Setting date_modified, or last_reviewed, to today, as the pre-commit
 hook does."""
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from datetime import date
 from pathlib import Path
 
+from doclife.check import parse_documents
 from doclife.frontmatter import MODIFIED, REVIEWED, Document, body
 from doclife.review import becomes_reviewed
 from doclife.settings import BODY_CHANGE, Settings
-from doclife.writing import read_file, set_fields, write_file
+from doclife.writing import set_fields, set_fields_in_file
 
 
 def fields_to_stamp(
@@ -27,6 +28,18 @@ def fields_to_stamp(
     return keys
 
 
+def changes_to_stamp(
+    before: Mapping[str, str], after: Mapping[str, str], settings: Settings
+) -> dict[str, tuple[Document, list[str]]]:
+    """Each document in after, by its path from root, and the fields its
+    change sets to today. before holds the texts at HEAD."""
+    at_head = parse_documents(before, settings)
+    return {
+        name: (document, fields_to_stamp(at_head.get(name), document, settings))
+        for name, document in parse_documents(after, settings).items()
+    }
+
+
 def stamp_text(text: str, today: date, keys: Sequence[str] = (MODIFIED,)) -> str | None:
     """The text with each field in keys set to today, in order, or None
     when there's nothing to change: no frontmatter, or already set today.
@@ -37,8 +50,4 @@ def stamp_text(text: str, today: date, keys: Sequence[str] = (MODIFIED,)) -> str
 def stamp_file(path: Path, today: date, keys: Sequence[str] = (MODIFIED,)) -> bool:
     """Stamp the file in place; whether it changed. A byte order mark is
     kept if the file has one, and not added if it doesn't."""
-    stamped = stamp_text(read_file(path), today, keys)
-    if stamped is None:
-        return False
-    write_file(path, stamped)
-    return True
+    return set_fields_in_file(path, dict.fromkeys(keys, today.isoformat()))

@@ -28,6 +28,10 @@ class SettingsError(Exception):
     """The settings file is missing, unreadable or breaks the format."""
 
 
+class SettingsNotFound(SettingsError):
+    """There's no settings file."""
+
+
 @dataclass(frozen=True)
 class Label:
     field: str
@@ -201,13 +205,15 @@ def find_settings(start: Path) -> Path:
         candidate = folder / FILE_NAME
         if candidate.is_file():
             return candidate
-    raise SettingsError(f"no {FILE_NAME} in {start} or any folder above it")
+    raise SettingsNotFound(f"no {FILE_NAME} in {start} or any folder above it")
 
 
 def load_settings(path: Path) -> Settings:
     try:
         with path.open("rb") as file:
             data = tomllib.load(file)
+    except FileNotFoundError as error:
+        raise SettingsNotFound(f"{path}: {error}") from error
     except (OSError, tomllib.TOMLDecodeError) as error:
         raise SettingsError(f"{path}: {error}") from error
 

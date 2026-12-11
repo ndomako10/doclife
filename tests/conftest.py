@@ -7,6 +7,12 @@ import pytest
 COMMITTED = "2026-06-01T12:00:00"  # every commit in a git_repo
 
 
+def git(root, *args: str) -> str:
+    return subprocess.run(
+        ["git", *args], cwd=root, check=True, capture_output=True
+    ).stdout.decode("utf-8")
+
+
 @pytest.fixture
 def git_repo(tmp_path, monkeypatch):
     """An empty git repo as the current folder; commits get a fixed date."""
