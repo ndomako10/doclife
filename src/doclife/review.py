@@ -33,6 +33,21 @@ def reviewed(document: Document, settings: Settings) -> bool | None:
     return rules.reviewed(field_value(document.fields, STATUS)) if rules else None
 
 
+def unreviewable(document: Document, settings: Settings) -> str | None:
+    """Why a review of the document can't be recorded, or None when it can:
+    it has no frontmatter or type, or isn't reviewed in its type and status
+    (ADR-010)."""
+    if document.fields is None:
+        return "no frontmatter"
+    if document.type is None:
+        return "no type"
+    if reviewed(document, settings):
+        return None
+    status = field_value(document.fields, STATUS)
+    detail = f"type {document.type}" + (f", status {status}" if status else "")
+    return f"not reviewed ({detail})"
+
+
 def review_due(
     documents: Mapping[str, Document],
     settings: Settings,

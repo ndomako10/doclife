@@ -52,7 +52,7 @@ from doclife.output import (
     render_list,
     shown,
 )
-from doclife.review import review_due
+from doclife.review import review_due, unreviewable
 from doclife.rule_docs import explain
 from doclife.rules import Diagnostic, find_rule
 from doclife.settings import (
@@ -62,7 +62,7 @@ from doclife.settings import (
     find_settings,
     load_settings,
 )
-from doclife.stamp import fields_to_stamp, stamp_file
+from doclife.stamp import fields_to_stamp, stamp_file, stamp_text
 from doclife.writing import INDEX_MARKER, add_index_entries, read_file, write_file
 
 EXIT_OK = 0
@@ -133,11 +133,18 @@ def main(argv: Sequence[str] | None = None, *, today: date | None = None) -> int
         action="store_true",
         help="print what it would add and write nothing; exits 1 if anything",
     )
+    record = commands.add_parser(
+        "review",
+        parents=[configured],
+        help="set last_reviewed to today in the given documents, once checked",
+    )
+    record.add_argument("paths", nargs="+", type=Path, metavar="PATH")
     review = commands.add_parser(
         "review-due",
         parents=[configured],
         help="list documents due for review; exits 1 if any are",
     )
+    review.add_argument("paths", nargs="*", type=Path, metavar="PATH")
     review.add_argument(
         "--output-format",
         choices=DUE_FORMATS,
@@ -198,7 +205,11 @@ def main(argv: Sequence[str] | None = None, *, today: date | None = None) -> int
             return _list(args.paths, settings, root, args.output_format)
         if args.command == "next-id":
             return _next_id(args.type, settings, root)
-        return _review_due(settings, root, today, args.output_format, args.exit_zero)
+        if args.command == "review":
+            return _review(args.paths, settings, root, today)
+        return _review_due(
+            args.paths, settings, root, today, args.output_format, args.exit_zero
+        )
     except (SettingsError, GitError, _Failure) as error:
         print(f"doclife: {error}", file=sys.stderr)
         return EXIT_ERROR
@@ -470,10 +481,42 @@ def _backfill(
     return EXIT_FOUND if undated or (diff and filled) else EXIT_OK
 
 
+def _review(paths: list[Path], settings: Settings, root: Path, today: date) -> int:
+    """Set last_reviewed to today in each document the paths name, once a
+    person has checked it (ADR-002, ADR-010). A document that isn't
+    reviewed, or a path that isn't a document, is refused and left as it
+    is; exits 1 if any were."""
+    named, others = _named_documents(paths, settings, root)
+    texts = {name: _read(root, name) for name in named}
+    refusals = [(path.as_posix(), "not a document doclife checks") for path in others]
+    for name, document in parse_documents(texts, settings).items():
+        shown_as = shown(root, name)
+        why = unreviewable(document, settings)
+        if why:
+            refusals.append((shown_as, why))
+            continue
+        stamped = stamp_text(texts[name], today, (REVIEWED,))
+        if stamped is not None:  # None: already reviewed today
+            write_file(root / name, stamped)
+        print(f"{shown_as}: last_reviewed {today}", file=sys.stderr)
+    for shown_as, why in refusals:
+        print(f"{shown_as}: not recorded: {why}", file=sys.stderr)
+    return EXIT_FOUND if refusals else EXIT_OK
+
+
 def _review_due(
-    settings: Settings, root: Path, today: date, output_format: str, exit_zero: bool
+    paths: list[Path],
+    settings: Settings,
+    root: Path,
+    today: date,
+    output_format: str,
+    exit_zero: bool,
 ) -> int:
-    texts = _documents(root, settings, tracked_files(root))
+    if paths:
+        named, _ = _named_documents(paths, settings, root)
+        texts = {name: _read(root, name) for name in named}
+    else:
+        texts = _documents(root, settings, tracked_files(root))
     due = review_due(parse_documents(texts, settings), settings, today)
     prefix = repo_prefix(root) if output_format == "markdown" else ""
     sys.stdout.write(render_due(due, output_format, root, today, prefix=prefix))
@@ -487,18 +530,49 @@ def _given_documents(
 
     Every path must exist and be in the repo, or doclife can't run.
     """
-    root = root.resolve()
     documents = []
     for path in paths:
         if not path.is_file():
             raise _Failure(f"{path.as_posix()}: no such file")
-        try:
-            name = path.resolve().relative_to(root).as_posix()
-        except ValueError:
-            raise _Failure(f"{path.as_posix()}: outside the repo at {root}") from None
+        name = _repo_name(path, root)
         if is_document(name, settings):
             documents.append((path, name))
     return documents
+
+
+def _named_documents(
+    paths: list[Path], settings: Settings, root: Path
+) -> tuple[list[str], list[Path]]:
+    """The documents the paths name, by path from the root: each file, and
+    each tracked document under each folder; and the files named that
+    aren't documents doclife checks. Every path must exist and be in the
+    repo, or doclife can't run."""
+    named, others, tracked = [], [], None
+    for path in paths:
+        if not path.exists():
+            raise _Failure(f"{path.as_posix()}: no such file")
+        name = _repo_name(path, root)
+        if path.is_dir():
+            tracked = tracked_files(root) if tracked is None else tracked
+            under = "" if name == "." else name + "/"
+            named += [
+                found
+                for found in tracked
+                if found.startswith(under) and is_document(found, settings)
+            ]
+        elif is_document(name, settings):
+            named.append(name)
+        else:
+            others.append(path)
+    return list(dict.fromkeys(named)), others  # each once, in the order named
+
+
+def _repo_name(path: Path, root: Path) -> str:
+    """The path from the repo root, which it must be inside."""
+    try:
+        return path.resolve().relative_to(root.resolve()).as_posix()
+    except ValueError:
+        raise _Failure(f"{path.as_posix()}: outside the repo at {root}") from None
 
 
 def _documents(root: Path, settings: Settings, names: list[str]) -> dict[str, str]:

@@ -126,7 +126,140 @@ def reviewed_repo(repo, monkeypatch):
     return repo
 
 
+POLICY = "---\ntype: policy\nlast_reviewed: never\n---\n# Leave\n"
+RECORDED = "---\ntype: policy\nlast_reviewed: 2026-06-15\n---\n# Leave\n"
+
+
+def track(monkeypatch, root, *names: str) -> None:
+    """git tracks these files, written as policies not yet reviewed."""
+    for name in names:
+        write(root, name, POLICY)
+    monkeypatch.setattr("doclife.cli.tracked_files", lambda r: sorted(names))
+
+
+class TestReviewCommand:
+    """doclife review records that documents were checked (#50, ADR-002)."""
+
+    def test_when_given_a_reviewed_document_sets_last_reviewed_to_today(
+        self, reviewed_repo, capsys
+    ):
+        assert main(["review", "docs/old.md"], today=TODAY) == 0
+
+        assert read(reviewed_repo, "docs/old.md") == (
+            "---\ntype: policy\nlast_reviewed: 2026-06-15\n---\n"
+        )
+        assert capsys.readouterr().err == "docs/old.md: last_reviewed 2026-06-15\n"
+
+    def test_when_given_a_folder_records_each_document_under_it(
+        self, reviewed_repo, monkeypatch, capsys
+    ):
+        track(monkeypatch, reviewed_repo, "ops/a.md", "ops/db/b.md", "hr/c.md")
+
+        assert main(["review", "ops"], today=TODAY) == 0
+
+        assert read(reviewed_repo, "ops/a.md") == RECORDED
+        assert read(reviewed_repo, "ops/db/b.md") == RECORDED
+        assert read(reviewed_repo, "hr/c.md") == POLICY
+        assert capsys.readouterr().err == (
+            "ops/a.md: last_reviewed 2026-06-15\n"
+            "ops/db/b.md: last_reviewed 2026-06-15\n"
+        )
+
+    def test_when_a_document_isnt_reviewed_refuses_it_and_records_the_rest(
+        self, reviewed_repo, capsys
+    ):
+        before = read(reviewed_repo, "docs/plan.md")
+
+        assert main(["review", "docs/plan.md", "docs/old.md"], today=TODAY) == 1
+
+        assert read(reviewed_repo, "docs/plan.md") == before
+        assert "2026-06-15" in read(reviewed_repo, "docs/old.md")
+        err = capsys.readouterr().err
+        assert "docs/plan.md: not recorded: not reviewed (type plan)\n" in err
+        assert "docs/old.md: last_reviewed 2026-06-15\n" in err
+
+    def test_when_its_status_isnt_reviewed_names_the_status(
+        self, reviewed_repo, capsys
+    ):
+        settings = reviewed_repo / "doclife.toml"
+        settings.write_text(
+            REVIEWED
+            + 'statuses = ["Draft", "Active"]\n'
+            + "[types.policy.status.Draft]\nreview = false\n",
+            encoding="utf-8",
+        )
+        write(reviewed_repo, "docs/draft.md", "---\ntype: policy\nstatus: Draft\n---\n")
+
+        assert main(["review", "docs/draft.md"], today=TODAY) == 1
+        assert capsys.readouterr().err == (
+            "docs/draft.md: not recorded: not reviewed (type policy, status Draft)\n"
+        )
+
+    @pytest.mark.parametrize(
+        ("text", "reason"),
+        [("# Leave\n", "no frontmatter"), ("---\nowner: sam\n---\n", "no type")],
+    )
+    def test_when_a_document_has_no_type_refuses_it(
+        self, reviewed_repo, capsys, text, reason
+    ):
+        write(reviewed_repo, "docs/loose.md", text)
+
+        assert main(["review", "docs/loose.md"], today=TODAY) == 1
+        assert read(reviewed_repo, "docs/loose.md") == text
+        assert capsys.readouterr().err == f"docs/loose.md: not recorded: {reason}\n"
+
+    def test_when_given_a_file_doclife_doesnt_check_refuses_it(
+        self, reviewed_repo, capsys
+    ):
+        assert main(["review", "notes.txt"], today=TODAY) == 1
+        assert capsys.readouterr().err == (
+            "notes.txt: not recorded: not a document doclife checks\n"
+        )
+
+    def test_when_already_reviewed_today_lists_it_and_leaves_the_file(
+        self, reviewed_repo, capsys
+    ):
+        write(reviewed_repo, "docs/old.md", RECORDED)
+
+        assert main(["review", "docs/old.md"], today=TODAY) == 0
+        assert read(reviewed_repo, "docs/old.md") == RECORDED
+        assert capsys.readouterr().err == "docs/old.md: last_reviewed 2026-06-15\n"
+
+    def test_when_the_file_has_a_bom_and_crlf_keeps_both(self, reviewed_repo):
+        write(reviewed_repo, "docs/old.md", BOM + POLICY.replace("\n", "\r\n"))
+
+        main(["review", "docs/old.md"], today=TODAY)
+
+        assert read(reviewed_repo, "docs/old.md") == BOM + RECORDED.replace(
+            "\n", "\r\n"
+        )
+
+    def test_when_given_no_path_shows_usage_and_exits_2(self, reviewed_repo, capsys):
+        with pytest.raises(SystemExit) as exited:
+            main(["review"], today=TODAY)
+
+        assert exited.value.code == 2
+
+    def test_when_a_path_doesnt_exist_exits_2(self, reviewed_repo, capsys):
+        assert main(["review", "docs/gone.md"], today=TODAY) == 2
+        assert "docs/gone.md: no such file" in capsys.readouterr().err
+
+
 class TestReviewDueCommand:
+    def test_when_given_paths_lists_only_documents_under_them(
+        self, reviewed_repo, monkeypatch, capsys
+    ):
+        track(monkeypatch, reviewed_repo, "ops/a.md", "ops/db/b.md", "hr/c.md")
+
+        assert main(["review-due", "ops/db", "hr/c.md"], today=TODAY) == 1
+        assert capsys.readouterr().out == (
+            "hr/c.md: never reviewed\nops/db/b.md: never reviewed\n"
+        )
+
+    def test_when_given_paths_with_nothing_due_exits_0(self, reviewed_repo, capsys):
+        assert main(["review-due", "docs/new.md"], today=TODAY) == 0
+        assert capsys.readouterr().out == ""
+
     def test_when_documents_are_due_lists_them_on_stdout_and_exits_1(
         self, reviewed_repo, capsys
     ):
