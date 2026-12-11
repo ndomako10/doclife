@@ -197,6 +197,24 @@ ops/db/restore.md:1:1: DL506 not listed in ops/README.md; add: - [Restore](db/re
 A type has `index` or `folder-index`, not both. See
 [ADR-001](docs/ADRs/ADR-001-settings-in-a-doclife-toml.md).
 
+`doclife check --fix` adds the missing lines itself, to an index that
+says where they go with a marker:
+
+```markdown
+# Decisions
+
+<!-- doclife:index -->
+- [ADR-001: Retry policy](ADR-001-retry-policy.md)
+- [ADR-002: Cache](ADR-002-cache.md)
+```
+
+A new line goes after the list below the marker, which runs past blank
+lines and an item's indented lines and ends at other text, such as a
+heading. Nothing above the marker or already in the list changes, so
+sort or describe entries by hand as you like. An index without the
+marker is reported as before, and doclife never creates one. `--fix
+--diff` shows the change without writing it.
+
 A field can name another document, and the type it names:
 
 ```toml
@@ -255,7 +273,7 @@ status that must name another document, such as
 
 | Command | What it does |
 |---|---|
-| `doclife check [PATH...]` | Reports problems in the given documents, or in every tracked one. `--output-format text\|json\|github` |
+| `doclife check [PATH...]` | Reports problems in the given documents, or in every tracked one. `--output-format text\|json\|github`. `--fix` adds the entries indexes are missing; `--fix --diff` shows them. |
 | `doclife stamp PATH...` | Sets `date_modified` to today in the given documents, and `last_reviewed` in each one a change makes reviewed. |
 | `doclife backfill [PATH...]` | Adds the date fields documents are missing, from git history: `date_created` from the commit that added the file, `date_modified` today or from the last body change, and `last_reviewed: never` where reviewed. Never changes a value. `--diff` to see what it would add. |
 | `doclife review-due` | Lists documents due for review. `--output-format text\|json\|markdown`: json gives each one's `reason` (`never` or `overdue`), and markdown a checklist for an issue. `--exit-zero` to report without failing. |
@@ -266,7 +284,9 @@ status that must name another document, such as
 Each exits 0 when all is well, 1 when it finds problems or documents due
 for review, and 2 when it can't run, such as with no `doclife.toml`.
 `backfill` exits 1 when it has a date it can't know in a shallow clone,
-or with `--diff` when it would add anything.
+or with `--diff` when it would add anything. `check --fix` exits on the
+problems it couldn't fix, and `check --fix --diff` exits 1 when it would
+change a file.
 
 `next-id` gives one more than the highest id in use, never a gap left by a
 deleted document. An id counts as in use in a document of that type in the
@@ -339,7 +359,9 @@ repos:
 ```
 
 A commit that stamps a file fails once, as pre-commit fails any hook that
-changes files; stage the stamped files and commit again.
+changes files; stage the stamped files and commit again. To have new
+documents added to their indexes the same way, give the check hook
+`args: [--fix]`.
 
 pre-commit installs a hook repo with pip, without hashes, fetching
 doclife's build backend from PyPI. A repo whose tools are installed with
