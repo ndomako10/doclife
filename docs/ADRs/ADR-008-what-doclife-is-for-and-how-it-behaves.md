@@ -4,13 +4,13 @@ project: doclife
 tags: [purpose, scope, behaviour, rules, settings]
 date_created: 2026-12-03
 date_modified: 2026-12-11
-status: Provisional
+status: Accepted
 ---
 
 # ADR-008: What doclife Is For, and How It Behaves
 
 ## Status
-Provisional (reopened for #57)
+Accepted (2026-12-11)
 
 ## Context
 
@@ -267,3 +267,4 @@ while it was reopened, is ADR-010's.
   closes.
 - 2026-12-04: accepted again.
 - 2026-12-08: reopened for #57: `check --fix` adds missing index entries below a marker, as the membership stage.
+- 2026-12-11: accepted again.
