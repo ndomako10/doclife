@@ -12,6 +12,7 @@ All notable changes to doclife are recorded here. The format follows
 - **cli:** Add review, recording that documents were checked
 - **stamp:** Stamp a commit on the first try, with doclife install
 - **Breaking:** **ids:** Report statuses that lead back to their own document, as DL514
+  check reports DL514 for documents whose statuses name each other in a cycle. Ignore DL514 to keep the earlier behaviour.
 - **new:** Start a document from the settings, with doclife new
 ## [0.4.0] - 2026-12-11
 
@@ -33,8 +34,11 @@ All notable changes to doclife are recorded here. The format follows
 
 - **settings:** Modified-on = "body" dates documents by their body
 - **Breaking:** **check:** A type's H1 form, declared in its body table
+  DL503 no longer runs for a numbered type without [types.X.body] title; add title = "ADR-NNN*" to keep the old check.
 - **Breaking:** **check:** Status entries match whole, with * for more text
+  a status must match a statuses entry whole; one with text after the entry, such as "Accepted (2026-12-04)", is DL504 until the entry ends with *, such as "Accepted*".
 - **Breaking:** **review:** Review per status, with a period per type
+  list's text output gains two columns, status and reviewed (yes, no or -); a script that counts columns must allow them. stamp now writes last_reviewed on a new reviewed document that has none, where check used to report DL401.
 - **backfill:** Add the date fields documents are missing, from git
 - **review:** Json and markdown output for review-due
 
@@ -82,6 +86,7 @@ All notable changes to doclife are recorded here. The format follows
 - **check:** Run every check over a repo's documents
 - **cli:** Add the check command
 - **Breaking:** **settings:** Spell settings keys in kebab-case
+  review_after_days is now review-after-days.
 - **rules:** Select rules by code, name or group
 - **frontmatter:** Read doclife: ignore comments
 - **settings:** Add ignore and per-file-ignores
