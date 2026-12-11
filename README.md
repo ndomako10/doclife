@@ -78,7 +78,9 @@ last_reviewed: never
 Every document has a `type`, `date_created` and `date_modified`, as
 `YYYY-MM-DD` dates. A reviewed document also needs `last_reviewed`: a
 date, or `never`. doclife reads the frontmatter's simple `key: value`
-lines; it isn't a YAML parser.
+lines, and lists of plain values as `[a, b]` or `- ` lines; it isn't a
+YAML parser. A field that takes one value, such as `status` or a date,
+is reported if it holds a list (DL105).
 
 ## Settings
 
@@ -228,9 +230,17 @@ references = { supersedes = "adr" }   # supersedes: ADR-003
 The value names a document of that type by its id, when the type has
 one, or else by its file name less `.md` (its folder's name with
 `id-in = "folder"`). A value that names no such document is reported
-(DL505), as is a document that names itself (DL511). A field holds one
-reference; lists are #58. See
-[ADR-006](docs/ADRs/ADR-006-references-between-documents-by-id.md).
+(DL505), as is a document that names itself (DL511). A field can name
+several, as a list, each checked at its own line:
+
+```markdown
+supersedes: [ADR-003, ADR-004]
+host:
+  - rack-server-2
+  - rack-server-3
+```
+
+See [ADR-006](docs/ADRs/ADR-006-references-between-documents-by-id.md).
 
 A type's `statuses` use the same patterns, matched whole:
 `statuses = ["Draft", "Active", "Retired*"]` allows `Retired: use the
