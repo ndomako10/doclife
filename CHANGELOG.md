@@ -4,6 +4,20 @@ All notable changes to doclife are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.0] - 2026-12-11
+
+### Added
+
+- **ids:** Read a type's id from its folder, and check a field holding it
+- **ids:** An index file in each folder, and the line to add in DL506
+- **places:** A place can fix a field's value, checked by DL206
+- **ids:** Reference fields naming another type, and DL511 self-reference
+- **body:** Required sections per type, with DL512 and DL513
+- **check:** --fix adds missing index entries below a marker
+
+### Fixed
+
+- **frontmatter:** Skip fenced code blocks when finding the H1
 ## [0.3.0] - 2026-12-05
 
 ### Added
