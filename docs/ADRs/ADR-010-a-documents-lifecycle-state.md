@@ -147,9 +147,10 @@ it's no longer in force.
   an id, such as `Superseded by ADR-012`. It refuses, and writes
   nothing, when:
   - the old document doesn't exist, or is of another type;
-  - the type has no status entry that names an id (an option picks one
-    when there are several);
-  - the old document's status already names a successor;
+  - the type has no status entry that names an id, or has several and
+    `--supersedes-status` doesn't pick one;
+  - the old document has no status to set, or its status already names
+    a successor;
   - the new file's path exists.
 
   It doesn't write "Supersedes ADR-003" in the new document: `list` can
@@ -158,6 +159,10 @@ it's no longer in force.
   Any other end, such as Retired or Rejected, is a status a person sets
   by hand. Whether that status is reviewed comes from the settings, so
   no `retire` command is needed.
+- **A cycle is DL514 `status-cycle`,** reported for each document in it,
+  at its status, with the way round:
+  `status leads back to this document: ADR-003 -> ADR-007 -> ADR-003`.
+  A document that names itself is left to DL511.
 - **Chains are followed, not flagged.** ADR-003 superseded by ADR-007,
   superseded in turn by ADR-012, is normal. Only a broken chain is
   reported: a missing id (DL505), or a cycle, such as two documents that
@@ -172,8 +177,7 @@ it's no longer in force.
 
 ## Open questions
 
-- **The option that picks the status `--supersedes` writes** when a
-  type has several entries that name an id. Settled in #30.
+None.
 
 ## Alternatives considered
 
@@ -244,3 +248,5 @@ it's no longer in force.
 - 2026-12-05: the table stays `status`: the README's examples read
   clearly (#49).
 - 2026-12-11: what `review` prints is settled in ADR-002 for #50: a line per document on stderr, as `stamp` reports, and no `--output-format`.
+- 2026-12-11: for #30, `--supersedes-status` picks the entry, and a cycle
+  is DL514.

@@ -4,13 +4,13 @@ project: doclife
 tags: [cli, diagnostics, exit-codes, rule-codes, output-format]
 date_created: 2026-12-01
 date_modified: 2026-12-11
-status: Accepted
+status: Provisional
 ---
 
 # ADR-002: Behave Like Git and Linters on the Command Line
 
 ## Status
-Accepted (2026-12-11)
+Provisional (reopened for #30)
 
 ## Context
 
@@ -133,6 +133,34 @@ where each kind of output goes, below.
   report (`docs/a.md: last_reviewed 2026-12-11`), one already reviewed
   today included. It has no `--output-format`: it writes files and
   reports what it did.
+- **`new` starts a document** (#30). `doclife new TYPE TITLE` writes the
+  file and prints its path. It works out each part from the settings:
+  - **The folder:** the one the place that allows TYPE names, up to the
+    place's first wildcard. `--folder PATH` picks another, and is needed
+    when no place allows the type or several do. A path that `check`
+    would then report, as outside its places or not a document, is
+    refused.
+  - **The name:** the next free id, as `next-id` finds it, in the type's
+    `name` pattern, or else `ID-title-part` or `title-part`. The title
+    part is TITLE in lowercase words joined by hyphens, without accents.
+    With `id-in = "folder"` that names the folder, and the file in it is
+    the type's `folder-index`, or else `README.md`.
+  - **The frontmatter:** `type`, unless the place supplies it; the id
+    field; the fields the place fixes; the status; both dates, today;
+    and `last_reviewed`, today, when the document is reviewed (ADR-010).
+    Other fields the type requires are the author's, and `check` names
+    them.
+  - **The status,** for a type with `statuses`: `--status`, or else the
+    first entry. An entry that isn't a whole status, such as one naming
+    an id, needs `--status`.
+  - **The H1 and body:** the type's `title` with the id, today and TITLE
+    filled in, or just TITLE; then the type's `template` (ADR-009).
+
+  It never overwrites a file, and a refusal exits 2 having written
+  nothing. It doesn't edit an index: `check --fix` does that.
+- **`new --supersedes ID` also ends the document it replaces** (ADR-010),
+  by setting its status. `--supersedes-status ENTRY` names the status
+  entry to use, as the settings write it, when several name an id.
 - **Run from anywhere in the repo.** Settings are found as ADR-001 says;
   `--config PATH` names a file instead, on each command that reads
   settings (`check --config PATH`, as ruff takes it). Paths in a file named
@@ -293,6 +321,12 @@ None.
   Turned down: `stamp` gets every staged file from pre-commit, but a
   person names the paths for `review`, and one silently left alone
   would look recorded.
+- **`new` writing in the current folder** when it can't tell where a
+  type goes. Turned down: run from the wrong folder, it makes a document
+  in the wrong place, and the place checks may not catch it.
+- **`new` writing empty lines for the other required fields.** Turned
+  down: an empty field looks filled in at a glance, and `check` already
+  names each one.
 - **A command for the hooks to call, apart from `stamp`.** Turned down:
   each sets the same fields by the same rules, in another copy of the
   document, and git users know `--staged`.
@@ -360,3 +394,4 @@ None.
 - 2026-12-11: reopened to Provisional for #43: `stamp --staged` and
   `--committed`, and `install` and `uninstall`.
 - 2026-12-11: accepted again.
+- 2026-12-11: reopened to Provisional for #30: `new`.

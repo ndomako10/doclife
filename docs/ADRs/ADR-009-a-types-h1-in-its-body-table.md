@@ -3,14 +3,14 @@ type: adr
 project: doclife
 tags: [settings, body, titles, sections, ids, rules]
 date_created: 2026-12-04
-date_modified: 2026-12-08
-status: Accepted
+date_modified: 2026-12-11
+status: Provisional
 ---
 
 # ADR-009: A Type's H1 and Sections, in Its `body` Table
 
 ## Status
-Accepted (2026-12-08)
+Provisional (reopened for #30)
 
 ## Context
 
@@ -129,6 +129,23 @@ test, structure only.
 - **Checked when the settings load:** an empty `sections`, an empty or
   repeated entry, a `*` anywhere but the end, or `sections-in-order`
   without `sections` is an error naming the key.
+- **`template` names the file a new document's body starts from** (#30).
+  `doclife new` copies it under the H1, from a path relative to the
+  settings file:
+
+  ```toml
+  [types.runbook.body]
+  template = "docs/templates/runbook.md"
+  ```
+
+  `{{id}}`, `{{title}}` and `{{date}}` become the document's id, its
+  title and today's date. Nothing else is read in it, so other braces
+  stay as they are. The file holds no frontmatter or H1, as `new`
+  writes those. A type with no `template` starts with its required
+  sections as empty headings, less any final `*`.
+- **`new` fills a `title` in** with the id, today's date, and the
+  document's title for `*`. When `*` comes straight after a letter or
+  digit, as in `ADR-NNN*`, `: ` goes between.
 - **The migration is one line.** `title = "ADR-NNN*"` checks what DL503
   checked before: the H1 starts with the file's id. The release notes
   give it for each numbered type that wants today's check.
@@ -160,6 +177,11 @@ None.
 - **Leaving required headings to markdownlint's MD043.** Already
   exists, but it is configured per folder and demands the whole heading
   list, not per type with other headings free.
+- **A template for the whole file,** frontmatter included. doclife would
+  have to merge it with the fields it writes, and the settings already
+  say what those are.
+- **A template language,** with conditions and prompts. Tools such as
+  Hygen do that, fed by `doclife next-id` (ADR-008).
 - **Comparing the H1's text with the file name's title part.** ADR-005
   turned this down for names: retitling would force a rename.
 
@@ -172,8 +194,8 @@ None.
   and drops DL503 from `per-file-ignores`, and still has wrong ids
   caught.
 - `doclife rule` explains DL509, and DL503's explanation changes.
-- The `body` table has `title`, `sections`, `sections-in-order` and
-  `last-section`; more are added only as they pass ADR-008's scope test.
+- The `body` table has `title`, `sections`, `sections-in-order`,
+  `last-section` and `template`; more are added only as they pass ADR-008's scope test.
 - `doclife rule` explains DL512 and DL513. A repo that used MD043 for a
   folder of one type can move the list to the type and keep markdownlint
   for style.
@@ -187,3 +209,4 @@ None.
 - 2026-12-04: accepted.
 - 2026-12-07: reopened for #31: required sections, their order and a last section; headings in fenced code blocks don't count (#59).
 - 2026-12-08: accepted again.
+- 2026-12-11: reopened to Provisional for #30: `template`, and how `new` fills in a `title`.
