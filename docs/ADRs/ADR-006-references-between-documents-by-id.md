@@ -3,14 +3,14 @@ type: adr
 project: doclife
 tags: [settings, ids, references, statuses, rules]
 date_created: 2026-12-02
-date_modified: 2026-12-07
-status: Provisional
+date_modified: 2026-12-11
+status: Accepted
 ---
 
 # ADR-006: References Between Documents by Id
 
 ## Status
-Provisional
+Accepted (2026-12-11)
 
 ## Context
 
@@ -133,14 +133,15 @@ ADR-002, it adds rather than changes, and needs no major version.
   does: `check` given one file still reads the rest to resolve it.
 - **Built: the status form (layer 2), under #39, and reference fields
   across types (layers 1 and 3), under #55.**
+- **Relationships both ways (layer 4) aren't checked.** They would need
+  a repo to declare pairs of forms that are each other's inverse, such as
+  "Superseded by" and "Supersedes": the most costly layer, and the one
+  most likely to turn doclife into a document graph. No repo has asked
+  for it; one that does reopens this ADR.
 
 ## Open questions
 
-- **Relationships both ways (layer 4).** It needs the repo to declare
-  pairs of forms that are each other's inverse, such as "Superseded by"
-  and "Supersedes". Settled only if a repo asks for it; it is the most
-  costly layer, and the one most likely to turn doclife into a document
-  graph.
+None.
 
 ## Alternatives considered
 
@@ -212,3 +213,4 @@ ADR-002, it adds rather than changes, and needs no major version.
 - 2026-12-07: reference fields naming their target type, by id or file
   name, for #55; DL505 at the field's line and DL511 for a document that
   names itself. Layers 1 and 3 move from Open questions to Decision.
+- 2026-12-11: layer 4 dropped from Open questions, as not built until a repo asks; accepted.
