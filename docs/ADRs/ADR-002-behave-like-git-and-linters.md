@@ -4,13 +4,13 @@ project: doclife
 tags: [cli, diagnostics, exit-codes, rule-codes, output-format]
 date_created: 2026-12-01
 date_modified: 2026-12-11
-status: Accepted
+status: Provisional
 ---
 
 # ADR-002: Behave Like Git and Linters on the Command Line
 
 ## Status
-Accepted (2026-12-11)
+Provisional (reopened for #43)
 
 ## Context
 
@@ -61,6 +61,24 @@ where each kind of output goes, below.
   `ruff rule` does: a Markdown page saying what the rule checks, why, an
   example, how to fix it and how to switch it off. It reads no settings,
   so it works outside a repo. `--version` stays a top-level flag.
+- **`stamp --staged` and `stamp --committed` are for git hooks** (#43),
+  and take no paths: each finds its own documents from git.
+  - `--staged`, before a commit, stamps the staged copy of each document
+    the commit changes and leaves the working copy alone. What changed
+    is judged by the staged copy against `HEAD`. In a commit that ends a
+    merge, a document the same as on the branch merged in isn't stamped.
+  - `--committed`, after a commit, copies the dates the commit's change
+    set from `HEAD` into the working copy, and into the staged copy,
+    which a commit by path leaves with the old date. It copies the
+    committed date, not today's, so a commit that runs past midnight
+    leaves every copy the same.
+  - Each edits only the date lines of its copy, keeping that copy's line
+    endings and byte order mark, so changes left unstaged stay so.
+  - With no settings file, as on a branch from before the repo used
+    doclife, both do nothing and exit 0, so they never block a commit
+    there.
+- **`install` and `uninstall` set up those hooks in a clone** (#43,
+  ADR-003). A second `install` changes nothing.
 - **`backfill` adds the dates a document is missing, from git history**
   (#44). `doclife backfill [--diff] [PATH...]` covers the documents named,
   or every tracked one, and adds only fields that aren't there: it never
@@ -275,6 +293,9 @@ None.
   Turned down: `stamp` gets every staged file from pre-commit, but a
   person names the paths for `review`, and one silently left alone
   would look recorded.
+- **A command for the hooks to call, apart from `stamp`.** Turned down:
+  each sets the same fields by the same rules, in another copy of the
+  document, and git users know `--staged`.
 - **A separate `doclife fix` command,** or a hook of its own. One more
   command to learn, where ruff and markdownlint users expect `--fix` on
   the checker, and the fix needs the same reading the check does.
@@ -336,3 +357,5 @@ None.
 - 2026-12-11: accepted again.
 - 2026-12-11: reopened to Provisional for #50: `review PATH...`, and paths for `review-due`.
 - 2026-12-11: accepted again.
+- 2026-12-11: reopened to Provisional for #43: `stamp --staged` and
+  `--committed`, and `install` and `uninstall`.

@@ -3,7 +3,7 @@ type: adr
 project: doclife
 tags: [pre-commit, hooks, supply-chain, installation]
 date_created: 2026-12-01
-date_modified: 2026-12-04
+date_modified: 2026-12-11
 status: Provisional
 ---
 
@@ -43,6 +43,26 @@ with `--require-hashes`, would open it again by adopting the hook.
   `.pre-commit-config.yaml`, not the hooks file, so the README's example
   lists `doclife-stamp` first. A commit that stamps a file fails once, as
   pre-commit fails any hook that changes files; the next attempt passes.
+  A clone with doclife's git hooks, below, has no failed first attempt.
+- **`doclife install` adds two hooks to the clone's git config** (#43), so
+  a commit is stamped on the first try:
+  - Before the commit, `doclife stamp --staged` stamps the staged copy.
+    git runs hooks from its config before the one in its hooks folder
+    (["The default `<hook-name>` from the hookdir is run
+    last"](https://git-scm.com/docs/git-hook)), so pre-commit starts on
+    a copy already stamped, and the stamp hook there has nothing to do.
+  - After it, `doclife stamp --committed` brings the working copy up to
+    date.
+
+  Hooks in git's config arrived in git 2.54. An older git ignores them
+  without a word, so `install` refuses there. The hooks run the Python
+  that ran `install`, by its full path, so a commit doesn't depend on
+  `PATH`, and they keep the clone's settings file if it isn't at the top
+  of the repo. `doclife uninstall` removes them.
+
+  It's an extra, not a replacement. Both published hooks stay as they
+  are: git doesn't let a repo turn on hooks in a clone, so a clone where
+  nobody ran `install` still stamps the old way.
 - **Document both ways, by rev and local.** By rev is the default in the
   README, with `rev` pinned to a commit SHA
   (`pre-commit autoupdate --freeze`), since a tag can be moved. A repo
@@ -68,6 +88,19 @@ with `--require-hashes`, would open it again by adopting the hook.
 - **One hook that stamps and checks.** Fewer lines in a repo's config, but
   a repo couldn't run one without the other, such as checking in CI
   without stamping.
+- **Stamping only the staged copy in a pre-commit hook** (#43). pre-commit
+  compares the working copy with the staged one before and after each
+  hook, so it fails every commit the hook stamps.
+- **Stamping both copies in a pre-commit hook.** pre-commit sees no
+  change and passes. But it has put unstaged changes away as a patch, and
+  if one is beside the date, the patch no longer applies: the commit
+  fails and the changes are left only in pre-commit's cache.
+- **A hook that runs `git add` on what it stamps.** It stages changes
+  deliberately left unstaged.
+- **A git clean filter that stamps on `git add`.** The working copy is
+  never stamped, so tools that read files see old dates.
+- **`post-index-change`.** It reports that the staged files changed, and
+  can't change them.
 - **A wheel with no build step,** so pip needs no backend. pre-commit
   installs a hook repo from its source, not from a wheel, so this isn't
   open to doclife.
@@ -77,6 +110,10 @@ with `--require-hashes`, would open it again by adopting the hook.
 - doclife's repo has a `.pre-commit-hooks.yaml`, whose hook ids are part
   of its public interface alongside the settings file and frontmatter
   fields: renaming one breaks repos that use it.
+- In a clone with doclife's git hooks, pre-commit sees the working copy
+  without the new date as an unstaged change, so it says it put changes
+  away and brought them back. A commit another hook refuses leaves the
+  staged copy stamped and the working copy not, until the next commit.
 - The README carries two hook examples, which must agree with the hooks
   file; the tests check the hooks file against the CLI.
 
@@ -85,3 +122,5 @@ with `--require-hashes`, would open it again by adopting the hook.
 - 2026-12-01: written.
 - 2026-12-02: Provisional; both hooks shipped in 0.1.0, and doclife's own
   repo runs them the local way (#40).
+- 2026-12-11: `doclife install` adds git hooks that stamp before
+  pre-commit runs, so the first commit isn't refused (#43).
