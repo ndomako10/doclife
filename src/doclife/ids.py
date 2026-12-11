@@ -10,7 +10,7 @@ form `title` sets, and the level-2 headings include the sections.
 
 import posixpath
 import re
-from collections import defaultdict
+from collections import defaultdict, deque
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -19,6 +19,7 @@ from doclife.frontmatter import (
     STATUS,
     Document,
     Field,
+    field_value,
     first_h1,
     section_headings,
 )
@@ -26,6 +27,7 @@ from doclife.idpatterns import (
     TITLE_PART,
     compile_id,
     id_key,
+    ids_in,
     matches_name,
     matches_section,
     matches_title,
@@ -47,6 +49,7 @@ from doclife.rules import (
     NOT_IN_INDEX,
     SECTION_OUT_OF_ORDER,
     SELF_REFERENCE,
+    STATUS_CYCLE,
     TITLE_ID_MISMATCH,
     TITLE_MISMATCH,
     UNKNOWN_REFERENCE,
@@ -114,9 +117,49 @@ def check_ids(
         if document.type in types
     }
 
-    return [
+    diagnostics = [
         d for document in found for d in _check(document, owners, known, types, indexes)
     ]
+    return diagnostics + list(_check_cycles(found))
+
+
+def _check_cycles(documents: list[_Document]) -> Iterator[Diagnostic]:
+    """DL514 for each document whose status leads, by the ids statuses
+    name, back to it (ADR-010)."""
+    named: dict[tuple[str, str], list[str]] = defaultdict(list)
+    for document in documents:
+        if document.id:
+            ids = [id for id in _status_ids(document) if id != document.id]
+            named[document.kind, document.id] += ids
+    for document in documents:
+        way = document.id and _way_back(document.kind, document.id, named)
+        if way and _status_ids(document):  # a duplicate id's may be elsewhere
+            message = f"status leads back to this document: {' -> '.join(way)}"
+            line = document.fields[STATUS].line
+            yield Diagnostic(Path(document.path), STATUS_CYCLE, message, line)
+
+
+def _way_back(
+    kind: str, start: str, named: Mapping[tuple[str, str], list[str]]
+) -> list[str] | None:
+    """The shortest way from an id back to it, by the ids each names."""
+    ways = deque([[start]])
+    seen = set()
+    while ways:
+        way = ways.popleft()
+        for id in named.get((kind, way[-1]), ()):
+            if id == start:
+                return [*way, id]
+            if id not in seen:
+                seen.add(id)
+                ways.append([*way, id])
+    return None
+
+
+def _status_ids(document: _Document) -> list[str]:
+    """Each id of the type the document's status names."""
+    status = document.fields.get(STATUS)
+    return ids_in(document.rules.id, status.value) if status else []
 
 
 def _check(
@@ -156,9 +199,8 @@ def _check(
     if status and rules.statuses:
         yield from _check_status(path, status, rules)
     references = []  # (field, value, the type it names, line): ADR-006
-    if status and rules.id:
-        for named in compile_id(rules.id).findall(status.value):
-            references.append((STATUS, named, document.kind, status.line))
+    for named in _status_ids(document):
+        references.append((STATUS, named, document.kind, status.line))
     for name, target in rules.references.items():
         written = document.fields.get(name)
         for item in written.values if written else ():
@@ -327,6 +369,30 @@ def path_id(path: str, rules: TypeRules) -> str | None:
     if match and name[match.end() :][:1] in _AFTER_ID:
         return match.group()
     return None
+
+
+def document_to_supersede(
+    kind: str, rules: TypeRules, id: str, documents: Mapping[str, Document]
+) -> str:
+    """The path of the document of the type with the id, which a new one
+    can replace (ADR-010). ValueError when it can't."""
+    if not rules.id:
+        raise ValueError(f"type {kind!r} has no id")
+    paths = [
+        document.path
+        for document in _numbered(documents, {kind: rules})
+        if document.id and same_id(rules.id, id, document.id)
+    ]
+    if not paths:
+        raise ValueError(f"no {kind} has the id {id}")
+    if len(paths) > 1:
+        raise ValueError(f"{id} is the id of {', '.join(paths)}")
+    status = field_value(documents[paths[0]].fields, STATUS)
+    if not status:
+        raise ValueError(f"{paths[0]}: no status to set")
+    if ids_in(rules.id, status):
+        raise ValueError(f"{paths[0]}: already {status}")
+    return paths[0]
 
 
 def next_free_id(

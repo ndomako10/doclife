@@ -30,6 +30,7 @@ from doclife.rules import (
     REVIEWED_IN_FUTURE,
     SECTION_OUT_OF_ORDER,
     SELF_REFERENCE,
+    STATUS_CYCLE,
     TITLE_ID_MISMATCH,
     TITLE_MISMATCH,
     TYPE_NOT_ALLOWED,
@@ -844,5 +845,28 @@ With `sections = ["Symptoms", "Procedure"]` and
 
 Move the section to its place in the order, or move the last section to
 the end.
+""",
+    STATUS_CYCLE: """\
+## What it checks
+
+For a type with an id, that following the ids statuses name never leads
+back to where it started. Each document in the cycle is reported, with
+the way round. A chain that ends is fine, however long; a document that
+names itself is left to DL511.
+
+## Why
+
+A status such as `Superseded by ADR-007` sends readers to the document
+that replaced this one. In a cycle every document sends them on, so none
+of them is the one in force.
+
+## Example
+
+`ADR-003` with `status: Superseded by ADR-007`, and `ADR-007` with
+`status: Superseded by ADR-003`.
+
+## How to fix
+
+Find the document that's in force and set its status to say so.
 """,
 }

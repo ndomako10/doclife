@@ -10,7 +10,9 @@ the type's id anywhere in it standing for one id.
 """
 
 import re
+import unicodedata
 from collections.abc import Iterable
+from datetime import date
 from functools import cache
 
 from doclife.frontmatter import parse_date
@@ -61,6 +63,31 @@ def next_id(pattern: str, ids: Iterable[str]) -> str:
     if highest == 10**digits - 1:
         raise ValueError(f"{prefix}{highest} is the last id {pattern} allows")
     return f"{prefix}{highest + 1:0{digits}d}"
+
+
+def ids_in(pattern: str | None, text: str) -> list[str]:
+    """Each of the pattern's ids the text names; none without a pattern."""
+    return compile_id(pattern).findall(text) if pattern else []
+
+
+def slug(title: str) -> str:
+    """The title as a name's `*`: lowercase words joined by hyphens,
+    without accents; empty when nothing is left."""
+    plain = unicodedata.normalize("NFKD", title).encode("ascii", "ignore").decode()
+    return "-".join(re.findall(r"[a-z0-9]+", plain.lower()))
+
+
+def fill(
+    pattern: str, id_pattern: str | None, id: str | None, today: date, rest: str = ""
+) -> str:
+    """Text of the pattern's form: the id and today's date where they go,
+    and `rest` for a final `*`."""
+    if id_pattern and id:
+        pattern = pattern.replace(id_pattern, id, 1)
+    text = pattern.replace(DATE, today.isoformat())
+    if text.endswith(TITLE_PART):
+        text = text.removesuffix(TITLE_PART) + rest
+    return text
 
 
 def _compile(

@@ -475,6 +475,53 @@ class TestRequiredReferences:
         assert diagnostic.path == Path(FOLDER + A)
 
 
+class TestStatusCycles:
+    """Statuses that send readers round in a circle (#30, ADR-010)."""
+
+    def cycles(self, *statuses: str):
+        """DL514 among ADR-001, ADR-002..., with these statuses."""
+        documents = [
+            doc(f"ADR-{n:03}-x.md", status=status)
+            for n, status in enumerate(statuses, start=1)
+        ]
+        return [d for d in check(*documents) if d.rule.code == "DL514"]
+
+    def test_given_two_that_name_each_other_reports_both(self):
+        first, second = self.cycles("Superseded by ADR-002", "Superseded by ADR-001")
+
+        assert first.rule.name == "status-cycle"
+        assert first.path.name == "ADR-001-x.md"
+        assert first.line == 3
+        assert first.message == (
+            "status leads back to this document: ADR-001 -> ADR-002 -> ADR-001"
+        )
+        assert second.message.endswith("ADR-002 -> ADR-001 -> ADR-002")
+
+    def test_given_a_longer_cycle_reports_each_document_in_it(self):
+        found = self.cycles(
+            "Superseded by ADR-002", "Superseded by ADR-003", "Superseded by ADR-001"
+        )
+
+        assert len(found) == 3
+
+    def test_given_a_chain_that_ends_reports_nothing(self):
+        found = self.cycles(
+            "Superseded by ADR-002", "Superseded by ADR-003", "Accepted"
+        )
+
+        assert found == []
+
+    def test_given_a_document_that_leads_into_a_cycle_leaves_it_out(self):
+        found = self.cycles(
+            "Superseded by ADR-002", "Superseded by ADR-003", "Superseded by ADR-002"
+        )
+
+        assert [d.path.name for d in found] == ["ADR-002-x.md", "ADR-003-x.md"]
+
+    def test_given_a_document_naming_itself_leaves_it_to_dl511(self):
+        assert self.cycles("Superseded by ADR-001") == []
+
+
 class TestIndexes:
     def test_given_a_document_missing_from_its_index_reports_it(self):
         [diagnostic] = check(doc(A), doc(B), indexes=index_of(A))
