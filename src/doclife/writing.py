@@ -1,7 +1,9 @@
-"""Writing date fields into a document, keeping its line endings and any
-byte order mark, for stamp and backfill (ADR-008)."""
+"""Writing date fields into a document, for stamp and backfill, and
+entries into an index, for check --fix, keeping each file's line endings
+and any byte order mark (ADR-008)."""
 
 import codecs
+import re
 from collections.abc import Mapping
 from pathlib import Path
 
@@ -16,6 +18,9 @@ from doclife.frontmatter import (
 # The order date fields go in: a new one goes after the nearest earlier one
 # the document has, else before the nearest later one, else last.
 DATE_ORDER = (CREATED, MODIFIED, REVIEWED)
+# The line in an index below which check --fix may add entries (ADR-002).
+INDEX_MARKER = "<!-- doclife:index -->"
+LIST_ITEM = re.compile(r"\s*(?:[-*+]|\d+[.)])\s")
 
 
 def set_fields(text: str, values: Mapping[str, str]) -> str | None:
@@ -57,6 +62,32 @@ def _insert_at(lines: list[str], fields: Mapping, key: str) -> int:
         if later in fields:
             return fields[later].line - 1
     return next(i for i, line in enumerate(lines[1:], 1) if line.strip() == DELIMITER)
+
+
+def add_index_entries(text: str, entries: list[str]) -> str | None:
+    """The index's text with each entry added after the list that follows
+    its first marker, or None when it has no marker. The list runs past
+    blank lines and an item's indented lines, and ends at other text."""
+    lines = text.splitlines(keepends=True)
+    marker = next(
+        (i for i, line in enumerate(lines) if line.strip() == INDEX_MARKER), None
+    )
+    if marker is None:
+        return None
+    end, in_list = marker, False
+    for i, line in enumerate(lines[marker + 1 :], start=marker + 1):
+        if not line.strip():
+            continue
+        if LIST_ITEM.match(line):
+            end, in_list = i, True
+        elif in_list and line[:1].isspace():  # an item running on
+            end = i
+        else:
+            break
+    newline = _ending(lines[marker]) or "\n"
+    lines[end] += "" if _ending(lines[end]) else newline
+    lines[end + 1 : end + 1] = [entry + newline for entry in entries]
+    return "".join(lines)
 
 
 def new_block(text: str, values: Mapping[str, str]) -> str:

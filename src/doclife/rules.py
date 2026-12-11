@@ -18,12 +18,21 @@ class Rule:
 
 
 @dataclass(frozen=True)
+class Fix:
+    """A line `check --fix` adds to a file, below its marker (ADR-002)."""
+
+    file: str  # from the repo root; in either Unicode form, as git or settings spell it
+    line: str
+
+
+@dataclass(frozen=True)
 class Diagnostic:
     path: Path
     rule: Rule
     message: str
     line: int = 1  # a problem with no line of its own points at the opening ---
     column: int = 1
+    fix: Fix | None = None  # None: a person fixes it
 
 
 NO_FRONTMATTER = Rule("DL101", "no-frontmatter")

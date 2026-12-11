@@ -687,6 +687,11 @@ Add the line the message gives to the index it names, such as
 `- [ADR-003: Cache](ADR-003-cache.md)`. The link is named by the
 document's H1, or by its file name when it has none; reword it as you
 like.
+
+Or put `<!-- doclife:index -->` in the index, above its list of
+documents, and run `doclife check --fix`: it adds each missing line
+after that list, and changes nothing else in the file. A missing index
+file isn't created.
 """,
     INVALID_NAME: """## What it checks
 

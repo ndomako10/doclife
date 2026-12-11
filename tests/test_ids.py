@@ -17,6 +17,7 @@ from doclife.ids import (
     path_id,
     reads_folder_indexes,
 )
+from doclife.rules import Fix
 from doclife.settings import Body, Settings, TypeRules
 
 FOLDER = "docs/ADRs/"
@@ -485,6 +486,11 @@ class TestIndexes:
             f"not listed in {INDEX}; add: - [ADR-002: Retry]({B})"
         )
 
+    def test_given_a_document_missing_from_its_index_carries_the_line_as_a_fix(self):
+        [diagnostic] = check(doc(A), doc(B), indexes=index_of(A))
+
+        assert diagnostic.fix == Fix(INDEX, f"- [ADR-002: Retry]({B})")
+
     def test_given_the_name_only_inside_a_longer_one_reports_it(self):
         indexes = {INDEX: f"- old-{A}\n- {A}x\n"}
 
@@ -751,6 +757,7 @@ class TestFolderIndexes:
         assert diagnostic.message == (
             "not listed in ops/README.md; add: - [Backup](backup.md)"
         )
+        assert diagnostic.fix == Fix("ops/README.md", "- [Backup](backup.md)")
 
     def test_given_no_index_in_its_folder_uses_the_nearest_above(self):
         indexes = {"README.md": "- [Backup](ops/db/backup.md)\n"}
@@ -841,6 +848,7 @@ class TestFolderIndexes:
             "not listed: no README.md in its folder or above;"
             " add: - [Backup](backup.md)"
         )
+        assert diagnostic.fix is None  # doclife doesn't create an index
 
     def test_given_no_h1_names_the_link_by_the_file(self):
         found = check_folders(

@@ -256,6 +256,88 @@ def checked_repo(repo, monkeypatch):
     return repo
 
 
+MARKED_INDEX = (
+    "# ADRs\n\n<!-- doclife:index -->\n- [ADR-001: Retry](ADR-001-retry.md)\n"
+)
+ADDED = "- [ADR-002: Retry](ADR-002-cache.md)"
+
+
+@pytest.fixture
+def unlisted_repo(checked_repo):
+    """checked_repo with ADR-002 missing from an index with the marker."""
+    write(checked_repo, "docs/ADRs/ADR-002-cache.md", adr("002"))
+    write(checked_repo, "docs/ADRs/README.md", MARKED_INDEX)
+    return checked_repo
+
+
+class TestCheckFix:
+    """check --fix adds the entries an index is missing (ADR-002)."""
+
+    def test_when_an_index_has_the_marker_adds_the_entry_and_exits_0(
+        self, unlisted_repo, capsys
+    ):
+        assert main(["check", "--fix"], today=TODAY) == 0
+
+        out, err = capsys.readouterr()
+        assert read(unlisted_repo, "docs/ADRs/README.md") == MARKED_INDEX + ADDED + "\n"
+        assert out == ""
+        assert f"docs/ADRs/README.md: added {ADDED}" in err
+
+    def test_when_other_problems_remain_reports_only_those(self, unlisted_repo, capsys):
+        write(unlisted_repo, "docs/plan.md", NO_OWNER)
+
+        assert main(["check", "--fix"], today=TODAY) == 1
+        assert capsys.readouterr().out == (
+            "docs/plan.md:1:1: DL102 'owner' missing (required for type plan)\n"
+        )
+
+    def test_when_the_index_has_no_marker_reports_the_problem_and_says_why(
+        self, unlisted_repo, capsys
+    ):
+        unmarked = "# ADRs\n- [ADR-001: Retry](ADR-001-retry.md)\n"
+        write(unlisted_repo, "docs/ADRs/README.md", unmarked)
+
+        assert main(["check", "--fix"], today=TODAY) == 1
+
+        out, err = capsys.readouterr()
+        assert read(unlisted_repo, "docs/ADRs/README.md") == unmarked
+        assert "DL506" in out
+        assert "docs/ADRs/README.md: not fixed: no <!-- doclife:index --> marker" in err
+
+    def test_when_the_index_starts_with_a_bom_and_crlf_keeps_both(self, unlisted_repo):
+        crlf = BOM + MARKED_INDEX.replace("\n", "\r\n")
+        write(unlisted_repo, "docs/ADRs/README.md", crlf)
+
+        main(["check", "--fix"], today=TODAY)
+
+        raw = (unlisted_repo / "docs/ADRs/README.md").read_bytes().decode("utf-8")
+        assert raw == crlf + ADDED + "\r\n"
+
+    def test_when_asked_for_a_diff_prints_it_writes_nothing_and_exits_1(
+        self, unlisted_repo, capsys
+    ):
+        assert main(["check", "--fix", "--diff"], today=TODAY) == 1
+
+        out = capsys.readouterr().out
+        assert read(unlisted_repo, "docs/ADRs/README.md") == MARKED_INDEX
+        assert "--- docs/ADRs/README.md" in out
+        assert f"+{ADDED}" in out
+        assert "DL506" not in out
+
+    def test_when_asked_for_a_diff_with_nothing_to_fix_exits_0(
+        self, checked_repo, capsys
+    ):
+        assert main(["check", "--fix", "--diff"], today=TODAY) == 0
+        assert capsys.readouterr().out == ""
+
+    def test_when_given_diff_without_fix_exits_2(self, checked_repo, capsys):
+        with pytest.raises(SystemExit) as exited:
+            main(["check", "--diff"], today=TODAY)
+
+        assert exited.value.code == 2
+        assert "--diff needs --fix" in capsys.readouterr().err
+
+
 class TestCheckCommand:
     def test_when_every_document_follows_the_settings_exits_0_quietly(
         self, checked_repo, capsys

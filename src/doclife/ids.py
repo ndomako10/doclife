@@ -52,6 +52,7 @@ from doclife.rules import (
     UNKNOWN_REFERENCE,
     UNKNOWN_STATUS,
     Diagnostic,
+    Fix,
 )
 from doclife.settings import IN_FILE, Body, TypeRules
 
@@ -176,11 +177,11 @@ def _check(
         name = re.escape(comparable(path.name if where == IN_FILE else id_name))
         listed = rf"(?<![\w.-]){name}(?![\w.-])"  # not inside a longer name
         if not re.search(listed, indexes.get(comparable(rules.index), "")):
-            yield Diagnostic(path, NOT_IN_INDEX, _not_listed(document, rules.index))
+            yield _not_listed(document, rules.index)
     if rules.folder_index:
-        message = _not_in_folder_index(document, rules.folder_index, indexes)
-        if message:
-            yield Diagnostic(path, NOT_IN_INDEX, message)
+        found = _not_in_folder_index(document, rules.folder_index, indexes)
+        if found:
+            yield found
 
 
 def _reference_key(path: str, rules: TypeRules) -> str | None:
@@ -193,10 +194,10 @@ def _reference_key(path: str, rules: TypeRules) -> str | None:
 
 def _not_in_folder_index(
     document: _Document, index_name: str, indexes: Mapping[str, str]
-) -> str | None:
-    """Why the nearest index file at or above the document's folder doesn't
-    link to it, or None when it does (ADR-001). An index file is listed by
-    the nearest one above its own folder; the topmost, by none."""
+) -> Diagnostic | None:
+    """DL506 when the nearest index file at or above the document's folder
+    doesn't link to it, or None when it does (ADR-001). An index file is
+    listed by the nearest one above its own folder; the topmost, by none."""
     path, index_name = comparable(document.path), comparable(index_name)
     is_index = posixpath.basename(path) == index_name
     folders = [posixpath.dirname(path)]
@@ -210,17 +211,20 @@ def _not_in_folder_index(
         if is_index:
             return None
         add = _line_to_add(document, posixpath.dirname(document.path))
-        return f"not listed: no {index_name} in its folder or above; add: {add}"
+        message = f"not listed: no {index_name} in its folder or above; add: {add}"
+        return Diagnostic(Path(document.path), NOT_IN_INDEX, message)
     linked = linked_paths(indexes[index], folder)
     if path in linked or (is_index and posixpath.dirname(path) in linked):
         return None
     return _not_listed(document, index)
 
 
-def _not_listed(document: _Document, index: str) -> str:
-    """The message for a document its index doesn't list."""
+def _not_listed(document: _Document, index: str) -> Diagnostic:
+    """DL506 for a document its index doesn't list, with the line to add
+    as its fix."""
     add = _line_to_add(document, posixpath.dirname(index))
-    return f"not listed in {index}; add: {add}"
+    message = f"not listed in {index}; add: {add}"
+    return Diagnostic(Path(document.path), NOT_IN_INDEX, message, fix=Fix(index, add))
 
 
 def _line_to_add(document: _Document, folder: str) -> str:

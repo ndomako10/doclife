@@ -54,7 +54,7 @@ from doclife.output import (
 )
 from doclife.review import review_due
 from doclife.rule_docs import explain
-from doclife.rules import find_rule
+from doclife.rules import Diagnostic, find_rule
 from doclife.settings import (
     BODY_CHANGE,
     Settings,
@@ -63,7 +63,7 @@ from doclife.settings import (
     load_settings,
 )
 from doclife.stamp import fields_to_stamp, stamp_file
-from doclife.writing import read_file, write_file
+from doclife.writing import INDEX_MARKER, add_index_entries, read_file, write_file
 
 EXIT_OK = 0
 EXIT_FOUND = 1  # problems found, documents due for review, or dates to add
@@ -104,6 +104,17 @@ def main(argv: Sequence[str] | None = None, *, today: date | None = None) -> int
         choices=FORMATS,
         default=FORMATS[0],
         help="how to write the problems found (default: %(default)s)",
+    )
+    check.add_argument(
+        "--fix",
+        action="store_true",
+        help="add the entries indexes are missing, below their marker",
+    )
+    check.add_argument(
+        "--diff",
+        action="store_true",
+        help="with --fix, print what it would change and write nothing;"
+        " exits 1 if anything",
     )
     stamp = commands.add_parser(
         "stamp",
@@ -159,6 +170,8 @@ def main(argv: Sequence[str] | None = None, *, today: date | None = None) -> int
     rule = commands.add_parser("rule", help="explain a rule, by its code or name")
     rule.add_argument("selector", metavar="CODE|NAME")
     args = parser.parse_args(argv)
+    if args.command == "check" and args.diff and not args.fix:
+        parser.error("--diff needs --fix")
 
     try:
         if args.command == "rule":
@@ -168,7 +181,15 @@ def main(argv: Sequence[str] | None = None, *, today: date | None = None) -> int
         root = settings_path.parent
         today = today or date.today()
         if args.command == "check":
-            return _check(args.paths, settings, root, today, args.output_format)
+            return _check(
+                args.paths,
+                settings,
+                root,
+                today,
+                args.output_format,
+                args.fix,
+                args.diff,
+            )
         if args.command == "stamp":
             return _stamp(args.paths, settings, root, today)
         if args.command == "backfill":
@@ -244,8 +265,16 @@ def _rule(selector: str) -> int:
 
 
 def _check(
-    paths: list[Path], settings: Settings, root: Path, today: date, output_format: str
+    paths: list[Path],
+    settings: Settings,
+    root: Path,
+    today: date,
+    output_format: str,
+    fix: bool = False,
+    diff: bool = False,
 ) -> int:
+    """Report the problems in the documents; with fix, apply the fixes
+    diagnostics carry first, or with diff too, print them instead."""
     report = None  # every document
     texts = {}
     if paths:
@@ -264,6 +293,11 @@ def _check(
     diagnostics = check_documents(
         texts, settings, today, committed, indexes, report=report
     )
+    if fix:
+        left = _fix(diagnostics, root, tracked, diff=diff)
+        if diff:
+            return EXIT_FOUND if len(left) < len(diagnostics) else EXIT_OK
+        diagnostics = left
     prefix = repo_prefix(root) if output_format == "github" else ""
     sys.stdout.write(render(diagnostics, output_format, root, prefix=prefix))
     undated = sum(
@@ -280,6 +314,55 @@ def _check(
         count = len(diagnostics)
         print(f"{count} problem{'' if count == 1 else 's'}", file=sys.stderr)
     return EXIT_FOUND if diagnostics else EXIT_OK
+
+
+def _fix(
+    diagnostics: list[Diagnostic], root: Path, listed: list[str], *, diff: bool
+) -> list[Diagnostic]:
+    """Add each line the diagnostics' fixes name to its index, below its
+    marker (ADR-002), or with diff print the change on stdout; the
+    diagnostics left are the ones not fixed."""
+    lines: dict[str, list[str]] = {}  # by index, in the form names compare in
+    names = {}  # each index's name as a fix gives it
+    for diagnostic in diagnostics:
+        if diagnostic.fix:
+            key = comparable(diagnostic.fix.file)
+            lines.setdefault(key, []).append(diagnostic.fix.line)
+            names.setdefault(key, diagnostic.fix.file)
+    by_form = {comparable(name): name for name in listed}
+    fixed = set()
+    for key, added in lines.items():
+        file = _on_disk(root, names[key], by_form)
+        if file is None:
+            print(
+                f"{shown(root, names[key])}: not fixed: no such file", file=sys.stderr
+            )
+            continue
+        text, shown_as = _read(root, file), shown(root, file)
+        new = add_index_entries(text, added)
+        if new is None:
+            print(f"{shown_as}: not fixed: no {INDEX_MARKER} marker", file=sys.stderr)
+            continue
+        fixed.add(key)
+        if diff:
+            _print_diff(text, new, shown_as)
+        else:
+            write_file(root / file, new)
+            for line in added:
+                print(f"{shown_as}: added {line}", file=sys.stderr)
+    return [d for d in diagnostics if not (d.fix and comparable(d.fix.file) in fixed)]
+
+
+def _print_diff(old: str, new: str, shown_as: str) -> None:
+    """A unified diff of a file's change on stdout, for --diff."""
+    sys.stdout.writelines(
+        difflib.unified_diff(
+            old.splitlines(keepends=True),
+            new.splitlines(keepends=True),
+            shown_as,
+            shown_as,
+        )
+    )
 
 
 def _body_changes(
@@ -379,14 +462,7 @@ def _backfill(
     for name, (text, values) in filled.items():
         shown_as = shown(root, name)
         if diff:
-            sys.stdout.writelines(
-                difflib.unified_diff(
-                    texts[name].splitlines(keepends=True),
-                    text.splitlines(keepends=True),
-                    shown_as,
-                    shown_as,
-                )
-            )
+            _print_diff(texts[name], text, shown_as)
             continue
         write_file(root / name, text)
         for key, value in values.items():
@@ -437,14 +513,20 @@ def _documents(root: Path, settings: Settings, names: list[str]) -> dict[str, st
 def _read_indexes(root: Path, wanted: set[str], listed: list[str]) -> dict[str, str]:
     """Each wanted index file's text, by its name in the settings; an index
     that doesn't exist is left out."""
-    # The settings may spell an accented name in another form than git.
     by_form = {comparable(name): name for name in listed}
     indexes = {}
     for name in wanted:
-        found = name if (root / name).is_file() else by_form.get(comparable(name))
+        found = _on_disk(root, name, by_form)
         if found:
             indexes[name] = _read(root, found)
     return indexes
+
+
+def _on_disk(root: Path, name: str, by_form: dict[str, str]) -> str | None:
+    """The file's name as it is on disk, or None when there's no such file.
+    The settings may spell an accented name in another form than git, so
+    by_form gives git's name for each name's comparable form."""
+    return name if (root / name).is_file() else by_form.get(comparable(name))
 
 
 def _read(root: Path, name: str) -> str:
