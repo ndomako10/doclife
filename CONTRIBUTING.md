@@ -37,7 +37,7 @@ stamps an ADR is refused once.
   `date_modified` on each ADR a commit changes, then check every ADR's
   frontmatter, its file name, its status and its row in the index. CI
   runs the same check on every push. Run
-  `doclife next-id adr` for a new ADR's number.
+  `doclife new adr "TITLE"` to start one, with the next number.
 
 ## Toolchain
 

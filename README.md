@@ -276,6 +276,7 @@ To start reviews on a repo that already has documents:
 4. `doclife review docs/runbooks` once they're checked: it sets
    `last_reviewed` to today in each, and refuses a document that isn't
    reviewed, by its type and status, leaving it as it is.
+
 A status that matches no entry is reported (DL504) and nothing more.
 Why it works this way is in
 [ADR-010](docs/ADRs/ADR-010-a-documents-lifecycle-state.md).
@@ -300,6 +301,7 @@ status that must name another document, such as
 | `doclife review PATH...` | Sets `last_reviewed` to today in the given documents, or those under the given folders, once a person has checked them. Refuses a document that isn't reviewed. |
 | `doclife review-due [PATH...]` | Lists documents due for review, under the given files or folders, or every tracked one. `--output-format text\|json\|markdown`: json gives each one's `reason` (`never` or `overdue`), and markdown a checklist for an issue. `--exit-zero` to report without failing. |
 | `doclife next-id TYPE` | Prints the next free id for a numbered type, such as `ADR-012`. |
+| `doclife new TYPE TITLE` | Starts a document: its folder, file name, frontmatter and H1, from the settings. `--supersedes ID` also sets the status of the one it replaces. See [below](#starting-a-document). |
 | `doclife list [PATH...]` | Lists each document's type, label, id, status and whether it's reviewed, for other tools. `--output-format text\|json` |
 | `doclife rule CODE\|NAME` | Explains a rule, such as `doclife rule DL304` or `doclife rule modified-before-commit`. |
 
@@ -366,6 +368,47 @@ To switch a rule off in one document, add a comment to its frontmatter:
 type: runbook
 ---
 ```
+
+## Starting a document
+
+```console
+$ doclife new adr "Retry policy"
+docs/ADRs/ADR-012-retry-policy.md
+```
+
+`new` writes what the settings already say of the type: the next free
+id, the file name, the frontmatter and the H1. The file goes in the
+folder of the place that allows the type; `--folder PATH` picks another,
+and is needed when several places allow it or none does. A type with
+`statuses` starts in the first one, or in `--status STATUS`. Fields only
+you can fill in are left out, and `check` names them. It never
+overwrites a file.
+
+The body starts with the sections the type requires, or with a template:
+
+```toml
+[types.adr.body]
+title = "ADR-NNN: *"
+template = "docs/templates/adr.md"
+```
+
+The template is copied under the H1, so it has no frontmatter or H1 of
+its own. In it, `{{id}}`, `{{title}}` and `{{date}}` are filled in. Keep
+it out of `include`, or list it in `exclude`, so it isn't checked as a
+document.
+
+`--supersedes` replaces a document:
+
+```console
+$ doclife new adr "Retry with backoff" --supersedes ADR-012
+docs/ADRs/ADR-012-retry-policy.md: status Superseded by ADR-013
+docs/ADRs/ADR-013-retry-with-backoff.md
+```
+
+The old document's status becomes the type's entry that names an id, such
+as `"Superseded by ADR-NNN"`. When several do, pick one with
+`--supersedes-status "Superseded by ADR-NNN"`. Documents whose statuses
+send readers round in a circle are reported (DL514).
 
 ## As a pre-commit hook
 
