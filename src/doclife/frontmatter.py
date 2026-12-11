@@ -1,12 +1,13 @@
 """A document's frontmatter: the leading `---` block of `key: value` lines.
 
 Not YAML: only top-level pairs are read, so doclife needs no parser outside
-the standard library. Indented, comment and bare lines are skipped.
+the standard library, and a value is a single scalar or a list of them
+(ADR-011). Other indented, comment and bare lines are skipped.
 """
 
 import re
 from collections.abc import Iterator, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from datetime import date
 
 DELIMITER = "---"
@@ -16,6 +17,8 @@ CODE_FENCE = re.compile(r" {0,3}(`{3,}|~{3,})")  # opens or closes a fenced bloc
 ISO_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 IGNORE_COMMENT = re.compile(r"#\s*doclife:\s*ignore\s+(.+)")  # ADR-002
 SELECTOR_SEPARATOR = re.compile(r"[,\s]+")
+FLOW_ITEM = re.compile(r"\"[^\"]*\"|'[^']*'|[^,]+")  # quoted, or up to a comma
+BLOCK_ITEM = re.compile(r"\s*-(?:\s+(.*))?")  # a `- item` line under its key
 # The fields doclife reads and writes, named here only (ADR-010).
 CREATED, MODIFIED = "date_created", "date_modified"
 REVIEWED = "last_reviewed"
@@ -25,8 +28,24 @@ STATUS = "status"
 
 @dataclass(frozen=True)
 class Field:
-    value: str
+    value: str  # the text after the colon, for a list as well
     line: int  # 1-based, in the whole document
+    items: tuple["Field", ...] | None = None  # None: a single value (ADR-011)
+
+    @property
+    def empty(self) -> bool:
+        """Whether the field holds nothing: no text, or a list of no items."""
+        return not self.items if self.items is not None else not self.value
+
+    @property
+    def values(self) -> tuple["Field", ...]:
+        """Its items, or for a single value the field itself."""
+        return self.items if self.items is not None else (self,)
+
+    @property
+    def last_line(self) -> int:
+        """The field's last line: its last item's, for a block list."""
+        return self.items[-1].line if self.items else self.line
 
 
 @dataclass(frozen=True)
@@ -37,6 +56,9 @@ class Document:
     text: str
     fields: dict[str, Field] | None  # None: no frontmatter
     type: str | None  # its own, or the one its place supplies (ADR-001)
+    # fields that take one value but hold a list, set aside from fields so
+    # only DL105 reads them (ADR-011)
+    lists: Mapping[str, Field] = field(default_factory=dict)
 
 
 def field_value(fields: Mapping[str, Field] | None, key: str) -> str | None:
@@ -51,11 +73,38 @@ def parse_frontmatter(text: str) -> dict[str, Field] | None:
     if block is None:
         return None
     fields: dict[str, Field] = {}
+    blocks: dict[str, list[Field]] = {}  # each block list's items, by key
+    open_block = None  # the items of the block list being read
     for number, line in block:
+        if open_block is not None and (item := BLOCK_ITEM.fullmatch(line)):
+            if item[1]:
+                open_block.append(Field(_unquoted(item[1]), number))
+            continue
+        open_block = None
         key, colon, value = line.partition(":")
-        if colon and key and not key.startswith((" ", "\t", "#")):
-            fields[key.strip()] = Field(value.strip().strip("\"'"), number)
+        if colon and key and not key.startswith((" ", "\t", "#", "-")):
+            key, value = key.strip(), value.strip()
+            fields[key] = Field(_unquoted(value), number, _flow_items(value, number))
+            blocks.pop(key, None)  # a key written twice keeps its last
+            if not value:
+                open_block = blocks[key] = []
+    for key, items in blocks.items():
+        if items:
+            fields[key] = replace(fields[key], items=tuple(items))
     return fields
+
+
+def _flow_items(value: str, line: int) -> tuple[Field, ...] | None:
+    """A `[a, b]` value's items, each at the key's line; None for any other
+    value."""
+    if not (value.startswith("[") and value.endswith("]")):
+        return None
+    found = (_unquoted(item) for item in FLOW_ITEM.findall(value[1:-1]))
+    return tuple(Field(item, line) for item in found if item)
+
+
+def _unquoted(value: str) -> str:
+    return value.strip().strip("\"'")
 
 
 def ignore_comments(text: str) -> list[tuple[int, tuple[str, ...]]]:

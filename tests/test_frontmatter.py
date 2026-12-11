@@ -47,6 +47,53 @@ class TestParseFrontmatter:
         assert parse_frontmatter("") is None
 
 
+class TestLists:
+    """Lists of plain scalars in frontmatter (ADR-011)."""
+
+    def test_given_a_flow_list_reads_each_item_at_the_keys_line(self):
+        fields = parse_frontmatter("---\ntype: adr\nrelated: [ADR-003, ADR-007]\n---\n")
+
+        assert fields["related"] == Field(
+            "[ADR-003, ADR-007]",
+            line=3,
+            items=(Field("ADR-003", line=3), Field("ADR-007", line=3)),
+        )
+
+    def test_given_quoted_flow_items_keeps_commas_inside_them(self):
+        fields = parse_frontmatter("---\ntags: [\"a, b\", 'c', d ,]\n---\n")
+
+        assert [item.value for item in fields["tags"].items] == ["a, b", "c", "d"]
+
+    def test_given_an_empty_flow_list_reads_no_items(self):
+        assert parse_frontmatter("---\nrelated: []\n---\n")["related"].items == ()
+
+    @pytest.mark.parametrize("indent", ["", "  "])
+    def test_given_a_block_list_reads_each_item_at_its_own_line(self, indent):
+        text = (
+            f"---\nrelated:\n{indent}- ADR-003\n{indent}- 'ADR-007'\nstatus: x\n---\n"
+        )
+
+        fields = parse_frontmatter(text)
+
+        assert fields["related"] == Field(
+            "", line=2, items=(Field("ADR-003", line=3), Field("ADR-007", line=4))
+        )
+        assert fields["status"] == Field("x", line=5)
+
+    def test_given_a_key_with_nothing_after_it_reads_an_empty_value(self):
+        assert parse_frontmatter("---\nowner:\nstatus: x\n---\n")["owner"] == Field(
+            "", line=2
+        )
+
+    def test_given_an_item_like_a_map_keeps_it_as_text(self):
+        fields = parse_frontmatter("---\nnotes:\n- note: x\n---\n")
+
+        assert fields == {"notes": Field("", 2, (Field("note: x", 3),))}
+
+    def test_given_a_quoted_bracketed_value_reads_a_single_value(self):
+        assert parse_frontmatter('---\ntitle: "[draft]"\n---\n')["title"].items is None
+
+
 class TestFirstH1:
     def test_given_frontmatter_skips_it_and_gives_the_h1_and_its_line(self):
         text = "---\ntype: adr\n---\n\n# ADR-001: Retry\n"

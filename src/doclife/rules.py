@@ -39,6 +39,7 @@ NO_FRONTMATTER = Rule("DL101", "no-frontmatter")
 MISSING_FIELD = Rule("DL102", "missing-field")
 MISSING_TYPE = Rule("DL103", "missing-type")
 UNKNOWN_RULE = Rule("DL104", "unknown-rule")
+LIST_VALUE = Rule("DL105", "list-value")
 NO_PLACE = Rule("DL201", "no-place")
 TYPE_NOT_ALLOWED = Rule("DL202", "type-not-allowed")
 MISSING_LABEL = Rule("DL203", "missing-label")
@@ -71,6 +72,7 @@ RULES = (
     MISSING_FIELD,
     MISSING_TYPE,
     UNKNOWN_RULE,
+    LIST_VALUE,
     NO_PLACE,
     TYPE_NOT_ALLOWED,
     MISSING_LABEL,

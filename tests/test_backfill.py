@@ -57,6 +57,15 @@ class TestFieldsToAdd:
             MODIFIED: "2026-04-01"
         }
 
+    def test_given_a_date_written_as_a_list_leaves_it_to_check(self):
+        lines = (
+            "type: plan",
+            "date_created: [2026-01-01]",
+            "date_modified: 2026-01-02",
+        )
+
+        assert to_add(*lines) == {}
+
     def test_given_a_date_that_is_not_a_date_leaves_it_to_check(self):
         assert (
             to_add("type: plan", "date_created: soon", "date_modified: 2025-02-05")

@@ -7,10 +7,12 @@ from pathlib import Path
 from doclife.checks import (
     check_dates,
     check_fields,
+    check_lists,
     check_place,
     document_type,
+    single_value_fields,
 )
-from doclife.frontmatter import Document, ignore_comments, parse_frontmatter
+from doclife.frontmatter import Document, Field, ignore_comments, parse_frontmatter
 from doclife.globs import glob_match
 from doclife.ids import check_ids
 from doclife.rules import UNKNOWN_RULE, Diagnostic, Rule, select_rules
@@ -21,12 +23,27 @@ def parse_documents(
     texts: Mapping[str, str], settings: Settings
 ) -> dict[str, Document]:
     """Each document's frontmatter, and its type: its own, or the one its
-    place supplies."""
+    place supplies. A field that takes one value but holds a list is set
+    aside in the document's `lists` (ADR-011)."""
     documents = {}
     for name, text in texts.items():
         fields = parse_frontmatter(text)
-        documents[name] = Document(text, fields, document_type(name, fields, settings))
+        lists: dict[str, Field] = {}
+        _set_aside(fields, lists, "type")  # first: the type decides the rest
+        kind = document_type(name, fields, settings)
+        for key in single_value_fields(name, kind, settings):
+            _set_aside(fields, lists, key)
+        documents[name] = Document(text, fields, kind, lists)
     return documents
+
+
+def _set_aside(
+    fields: dict[str, Field] | None, lists: dict[str, Field], key: str
+) -> None:
+    """Move a field holding a list from fields to lists, where it takes one
+    value (ADR-011)."""
+    if fields and key in fields and fields[key].items is not None:
+        lists[key] = fields.pop(key)
 
 
 def check_documents(
@@ -63,8 +80,10 @@ def check_documents(
             for line, selector in named
             if not select_rules(selector)
         ]
-        diagnostics += check_fields(path, fields, kind, settings.types)
-        diagnostics += check_place(path, fields, settings)
+        listed = document.lists
+        diagnostics += check_lists(path, listed)
+        diagnostics += check_fields(path, fields, kind, settings.types, listed)
+        diagnostics += check_place(path, fields, settings, listed)
         diagnostics += check_dates(
             path,
             fields,
@@ -73,6 +92,7 @@ def check_documents(
             today,
             committed.get(name),
             settings.modified_on,
+            listed,
         )
     diagnostics += [
         diagnostic

@@ -161,8 +161,9 @@ def _check(
             references.append((STATUS, named, document.kind, status.line))
     for name, target in rules.references.items():
         written = document.fields.get(name)
-        if written and written.value:  # missing or empty: left to required
-            references.append((name, written.value, target, written.line))
+        for item in written.values if written else ():
+            if item.value:  # missing or empty: left to required
+                references.append((name, item.value, target, item.line))
     own = _reference_key(document.path, rules) if references else None
     for name, value, target, line in references:
         key = id_key(types[target].id, value)

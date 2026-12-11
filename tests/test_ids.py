@@ -912,6 +912,26 @@ class TestReferenceFields:
         assert diagnostic.line == 3
         assert diagnostic.message == "host names rack-server-9, which no asset has"
 
+    def test_given_a_list_checks_each_item_at_its_line(self):
+        vm = page("vms/web.md", "vm", "host:", "  - rack-server-2", "  - rack-server-9")
+
+        [diagnostic] = check_refs(vm, SERVER)
+
+        assert diagnostic.rule.code == "DL505"
+        assert diagnostic.line == 5
+        assert diagnostic.message == "host names rack-server-9, which no asset has"
+
+    def test_given_a_flow_list_naming_itself_reports_dl511(self):
+        found = check_refs(
+            page("adr/ADR-002-cache.md", "adr", "supersedes: [ADR-001, ADR-002]"),
+            page("adr/ADR-001-retry.md", "adr"),
+        )
+
+        assert codes(found) == ["DL511"]
+
+    def test_given_an_empty_list_names_nothing(self):
+        assert check_refs(page("vms/web.md", "vm", "host: []"), SERVER) == []
+
     def test_given_the_name_of_a_document_of_another_type_reports_it(self):
         found = check_refs(
             page("vms/web.md", "vm", "host: db"), page("vms/db.md", "vm")
@@ -977,10 +997,10 @@ class TestReferenceFields:
     def test_given_an_empty_field_leaves_it_to_required(self):
         assert check_refs(page("vms/web.md", "vm", "host:"), SERVER) == []
 
-    def test_given_a_list_reports_it_as_naming_no_document(self):
-        found = check_refs(page("vms/web.md", "vm", "host: [rack-server-2]"), SERVER)
-
-        assert codes(found) == ["DL505"]
+    def test_given_a_flow_list_naming_a_document_reports_nothing(self):
+        assert (
+            check_refs(page("vms/web.md", "vm", "host: [rack-server-2]"), SERVER) == []
+        )
 
     def test_given_references_needs_every_document(self):
         assert needs_every_document({"vm": TypeRules(references={"host": "a"})})

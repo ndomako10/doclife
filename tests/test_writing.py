@@ -2,7 +2,7 @@
 
 import pytest
 
-from doclife.writing import INDEX_MARKER, add_index_entries
+from doclife.writing import INDEX_MARKER, add_index_entries, set_fields
 
 ENTRY = "- [ADR-003: Cache](ADR-003-cache.md)"
 
@@ -83,3 +83,21 @@ class TestAddIndexEntries:
 
     def test_given_no_marker_returns_none(self):
         assert add_index_entries("# ADRs\n- [A](a.md)\n", [ENTRY]) is None
+
+
+class TestSetFieldsBesideLists:
+    """Date fields written beside a block list keep it whole (ADR-011)."""
+
+    def test_given_a_block_list_before_inserts_after_its_last_item(self):
+        text = "---\ndate_created:\n- 2026-01-05\n- x\n---\n"
+
+        assert set_fields(text, {"date_modified": "2026-06-15"}) == (
+            "---\ndate_created:\n- 2026-01-05\n- x\ndate_modified: 2026-06-15\n---\n"
+        )
+
+    def test_given_a_date_written_as_a_block_list_replaces_its_items_too(self):
+        text = "---\ndate_modified:\n  - 2026-01-05\nowner: sam\n---\n"
+
+        assert set_fields(text, {"date_modified": "2026-06-15"}) == (
+            "---\ndate_modified: 2026-06-15\nowner: sam\n---\n"
+        )

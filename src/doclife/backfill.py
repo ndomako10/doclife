@@ -27,14 +27,19 @@ def fields_to_add(
     """The date fields the document is missing or has empty, with the
     values to give them: last_reviewed only where it's reviewed (ADR-010).
     None when it's missing a date given as None, one a shallow clone can't
-    know. A value that isn't a date is left for check to report."""
+    know. A value that isn't a date, or is a list, is left for check to
+    report."""
+
+    def absent(key: str) -> bool:
+        return key not in document.lists and field_value(document.fields, key) is None
+
     values = {}
     for key, day in ((CREATED, created), (MODIFIED, modified)):
-        if field_value(document.fields, key) is None:
+        if absent(key):
             if day is None:
                 return None
             values[key] = day.isoformat()
-    if reviewed(document, settings) and field_value(document.fields, REVIEWED) is None:
+    if reviewed(document, settings) and absent(REVIEWED):
         values[REVIEWED] = REVIEW_NEVER
     return values
 

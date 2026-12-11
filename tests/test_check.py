@@ -4,6 +4,8 @@ from dataclasses import replace
 from datetime import date
 from pathlib import Path
 
+import pytest
+
 from doclife.check import check_documents
 from doclife.settings import Body, Label, Place, Settings, TypeRules
 
@@ -78,6 +80,81 @@ class TestCheckDocuments:
             ("docs/b.md", 1),
             ("docs/b.md", 4),
         ]
+
+
+LISTED = replace(
+    SETTINGS,
+    label=Label("team", ("ops", "dev")),
+    types={
+        "plan": TypeRules(required=("owner", "related"), dates=("due",)),
+        "adr": TypeRules(id="ADR-NNN", index=INDEX),
+    },
+)
+
+
+def plan_with(*lines: str) -> str:
+    extra = "".join(f"{line}\n" for line in lines)
+    return f"---\ntype: plan\nowner: sam\nteam: ops\nrelated: [x]\n{DATES}{extra}---\n# Plan\n"
+
+
+class TestListsInSingleValueFields:
+    """A list where a field takes one value (ADR-011)."""
+
+    def test_given_lists_where_any_field_may_hold_one_reports_nothing(self):
+        text = plan_with("tags: [a, b]")
+
+        assert check({"docs/plan.md": text}, settings=LISTED) == []
+
+    @pytest.mark.parametrize(
+        ("line", "key"),
+        [
+            ("status: [Draft, Final]", "status"),
+            ("due: [2026-01-01]", "due"),
+            ("last_reviewed:\n- never", "last_reviewed"),
+        ],
+    )
+    def test_given_a_list_reports_it_once_at_the_field(self, line, key):
+        [diagnostic] = check({"docs/plan.md": plan_with(line)}, settings=LISTED)
+
+        assert diagnostic.rule.code == "DL105"
+        assert diagnostic.rule.name == "list-value"
+        assert diagnostic.line == 8
+        assert diagnostic.message == f"{key!r} is a list; it takes one value"
+
+    def test_given_a_list_label_reports_only_that(self):
+        text = plan_with().replace("team: ops", "team: [ops, dev]")
+
+        assert found(check({"docs/plan.md": text}, settings=LISTED)) == [
+            ("docs/plan.md", "DL105")
+        ]
+
+    def test_given_a_list_type_reports_only_that(self):
+        text = plan_with().replace("type: plan", "type: [plan, adr]")
+
+        assert found(check({"docs/plan.md": text}, settings=LISTED)) == [
+            ("docs/plan.md", "DL105")
+        ]
+
+    def test_given_a_list_date_modified_reports_only_that(self):
+        text = plan_with().replace(
+            "date_modified: 2026-06-01", "date_modified: [2026-06-01]"
+        )
+
+        assert found(check({"docs/plan.md": text}, settings=LISTED)) == [
+            ("docs/plan.md", "DL105")
+        ]
+
+    def test_given_an_empty_list_in_a_required_field_reports_it_missing(self):
+        text = plan_with().replace("related: [x]", "related: []")
+
+        assert found(check({"docs/plan.md": text}, settings=LISTED)) == [
+            ("docs/plan.md", "DL102")
+        ]
+
+    def test_given_a_block_list_in_a_required_field_counts_it(self):
+        text = plan_with().replace("related: [x]", "related:\n  - x")
+
+        assert check({"docs/plan.md": text}, settings=LISTED) == []
 
 
 class TestReportingOnSomeDocuments:

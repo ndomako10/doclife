@@ -44,9 +44,9 @@ def _set_field(text: str, key: str, value: str) -> str | None:
 
     lines = text.splitlines(keepends=True)
     entry = f"{key}: {value}"
-    if current is not None:
-        index = current.line - 1
-        lines[index] = entry + _ending(lines[index])
+    if current is not None:  # a block list's items go with it (ADR-011)
+        first, last = current.line - 1, current.last_line - 1
+        lines[first : last + 1] = [entry + _ending(lines[last])]
     else:
         lines.insert(_insert_at(lines, fields, key), entry + _ending(lines[0]))
     return "".join(lines)
@@ -57,7 +57,7 @@ def _insert_at(lines: list[str], fields: Mapping, key: str) -> int:
     at = DATE_ORDER.index(key)
     for earlier in reversed(DATE_ORDER[:at]):
         if earlier in fields:
-            return fields[earlier].line  # the line after it, counted from 0
+            return fields[earlier].last_line  # the line after it, from 0
     for later in DATE_ORDER[at + 1 :]:
         if later in fields:
             return fields[later].line - 1

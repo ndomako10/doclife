@@ -14,6 +14,7 @@ from doclife.rules import (
     INVALID_LAST_REVIEWED,
     INVALID_NAME,
     LABEL_SET_BY_PLACE,
+    LIST_VALUE,
     MISSING_DATE,
     MISSING_FIELD,
     MISSING_LABEL,
@@ -189,6 +190,36 @@ type: plan
 
 Correct the code or name; `doclife rule CODE` shows each rule. Remove the
 comment if nothing needs switching off.
+""",
+    LIST_VALUE: """\
+## What it checks
+
+That a field that takes one value doesn't hold a list: `type`, `status`,
+`date_created`, `date_modified`, `last_reviewed` and a type's `dates`, the
+label field, a type's `id-field`, and the fields a place fixes. A list is
+`[a, b]` after the colon, or `- ` lines under the key. The field is
+checked for nothing else while it holds a list.
+
+## Why
+
+doclife reads one value from these fields. Read as text, `[Draft, Final]`
+would be an unknown status and `[2026-01-05]` an invalid date, hiding
+what's wrong.
+
+## Example
+
+```markdown
+---
+type: plan
+status: [Draft, Final]
+---
+```
+
+## How to fix
+
+Keep one value, such as `status: Draft`. A field meant to hold several,
+such as related documents, belongs in a type's `references` or in a field
+doclife doesn't read.
 """,
     NO_PLACE: """\
 ## What it checks
