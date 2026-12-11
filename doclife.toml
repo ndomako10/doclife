@@ -1,5 +1,5 @@
-# doclife checks its own docs (#40). The format is in ADR-001.
-include = ["docs/**/*.md"]
+# doclife checks its own docs (#40). The format is in docs/settings.md.
+include = ["docs/ADRs/**/*.md"]
 exclude = ["**/README.md"]
 
 [[places]]
