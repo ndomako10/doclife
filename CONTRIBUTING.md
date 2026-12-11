@@ -7,10 +7,13 @@ uv venv --python 3.12 .venv
 uv pip install --python .venv/Scripts/python.exe --require-hashes -r requirements-dev.txt
 uv pip install --python .venv/Scripts/python.exe --no-deps --no-build-isolation -e .
 pre-commit install
+.venv/Scripts/doclife.exe install
 .venv/Scripts/python.exe -m pytest
 ```
 
 On Linux or macOS, the venv's programs are in `.venv/bin/`.
+`doclife install` needs git 2.54 or newer; without it, a commit that
+stamps an ADR is refused once.
 
 ## How changes are made
 
