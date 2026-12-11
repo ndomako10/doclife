@@ -25,6 +25,9 @@ stamps an ADR is refused once.
   `test_given_an_empty_log_returns_nothing`.
 - **Invented fixtures.** Test documents are made up for the test, never
   copied from a real repo.
+- **Docs with the change.** A new or changed setting or rule updates
+  [docs/settings.md](docs/settings.md) in the same change, and a new
+  command or workflow the README.
 - **No runtime dependencies.** doclife uses only the standard library, so
   installing it adds nothing to a repo's supply chain.
 - **Conventional Commits**, one commit per `type(scope)`, such as
