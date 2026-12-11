@@ -4,13 +4,13 @@ project: doclife
 tags: [cli, diagnostics, exit-codes, rule-codes, output-format]
 date_created: 2026-12-01
 date_modified: 2026-12-11
-status: Accepted
+status: Provisional
 ---
 
 # ADR-002: Behave Like Git and Linters on the Command Line
 
 ## Status
-Accepted (2026-12-11)
+Provisional (reopened for #50)
 
 ## Context
 
@@ -55,8 +55,9 @@ where each kind of output goes, below.
   `doclife stamp PATH...` sets `date_modified` in the documents named,
   and `last_reviewed` in each one a change makes reviewed (ADR-010). It
   needs at least one path: it rewrites files, so it touches only what
-  it's told to, and pre-commit always passes the staged files. `doclife review-due` lists
-  documents due for review. `doclife rule CODE|NAME` explains a rule, as
+  it's told to, and pre-commit always passes the staged files. `doclife review-due [PATH...]` lists
+  documents due for review, among those under the paths given, or every
+  tracked one. `doclife rule CODE|NAME` explains a rule, as
   `ruff rule` does: a Markdown page saying what the rule checks, why, an
   example, how to fix it and how to switch it off. It reads no settings,
   so it works outside a repo. `--version` stays a top-level flag.
@@ -99,6 +100,21 @@ where each kind of output goes, below.
   file keeps its line endings and byte order mark, as `stamp` keeps
   them. In pre-commit, `args: [--fix]` on the check hook is enough:
   pre-commit fails a run that changed a file, so the change is staged.
+- **`review` records that documents were checked** (#50).
+  `doclife review PATH...` sets `last_reviewed` to today in each
+  document, and only that field, keeping line endings and a byte order
+  mark as `stamp` does. It needs at least one path, as `stamp` does. A
+  path may be a folder: every tracked document under it, after `include`
+  and `exclude`, so a backlog can be worked one folder at a time where
+  the shell doesn't expand `*.md`. `review-due` takes the same paths. It
+  refuses, writing nothing to that file, a document that isn't reviewed
+  by its type and status (ADR-010), one with no frontmatter or type, and
+  a path that isn't a document doclife checks, each on stderr with the
+  reason, and exits 1 if it refused any; the rest are recorded. Each
+  recorded document is reported on stderr, as `stamp` and `backfill`
+  report (`docs/a.md: last_reviewed 2026-12-11`), one already reviewed
+  today included. It has no `--output-format`: it writes files and
+  reports what it did.
 - **Run from anywhere in the repo.** Settings are found as ADR-001 says;
   `--config PATH` names a file instead, on each command that reads
   settings (`check --config PATH`, as ruff takes it). Paths in a file named
@@ -255,6 +271,10 @@ None.
 - **`--dry-run` or `-n`, as git and rsync have**, listing what would
   change. Turned down for `--diff`: the diff shows each line it would
   add, and ruff and black users know the flag and its exit code.
+- **`review` skipping a path that isn't a document,** as `stamp` does.
+  Turned down: `stamp` gets every staged file from pre-commit, but a
+  person names the paths for `review`, and one silently left alone
+  would look recorded.
 - **A separate `doclife fix` command,** or a hook of its own. One more
   command to learn, where ruff and markdownlint users expect `--fix` on
   the checker, and the fix needs the same reading the check does.
@@ -314,3 +334,4 @@ None.
 - 2026-12-05: accepted again.
 - 2026-12-08: reopened to Provisional for #57: `check --fix` and `--fix --diff`.
 - 2026-12-11: accepted again.
+- 2026-12-11: reopened to Provisional for #50: `review PATH...`, and paths for `review-due`.

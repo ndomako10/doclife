@@ -3,7 +3,7 @@ type: adr
 project: doclife
 tags: [lifecycle, review, statuses, supersession, settings]
 date_created: 2026-12-04
-date_modified: 2026-12-05
+date_modified: 2026-12-11
 status: Provisional
 ---
 
@@ -172,8 +172,6 @@ it's no longer in force.
 
 ## Open questions
 
-- **What `review` prints, and whether it takes `--output-format`.**
-  Settled in the `review` issue.
 - **The option that picks the status `--supersedes` writes** when a
   type has several entries that name an id. Settled in #30.
 
@@ -245,3 +243,4 @@ it's no longer in force.
   `modified-on` says.
 - 2026-12-05: the table stays `status`: the README's examples read
   clearly (#49).
+- 2026-12-11: what `review` prints is settled in ADR-002 for #50: a line per document on stderr, as `stamp` reports, and no `--output-format`.
