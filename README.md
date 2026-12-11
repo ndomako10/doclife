@@ -295,6 +295,7 @@ status that must name another document, such as
 |---|---|
 | `doclife check [PATH...]` | Reports problems in the given documents, or in every tracked one. `--output-format text\|json\|github`. `--fix` adds the entries indexes are missing; `--fix --diff` shows them. |
 | `doclife stamp PATH...` | Sets `date_modified` to today in the given documents, and `last_reviewed` in each one a change makes reviewed. |
+| `doclife install` | Adds git hooks to this clone that stamp each commit. `doclife uninstall` removes them. |
 | `doclife backfill [PATH...]` | Adds the date fields documents are missing, from git history: `date_created` from the commit that added the file, `date_modified` today or from the last body change, and `last_reviewed: never` where reviewed. Never changes a value. `--diff` to see what it would add. |
 | `doclife review PATH...` | Sets `last_reviewed` to today in the given documents, or those under the given folders, once a person has checked them. Refuses a document that isn't reviewed. |
 | `doclife review-due [PATH...]` | Lists documents due for review, under the given files or folders, or every tracked one. `--output-format text\|json\|markdown`: json gives each one's `reason` (`never` or `overdue`), and markdown a checklist for an issue. `--exit-zero` to report without failing. |
@@ -381,7 +382,8 @@ repos:
 ```
 
 A commit that stamps a file fails once, as pre-commit fails any hook that
-changes files; stage the stamped files and commit again. To have new
+changes files; stage the stamped files and commit again, or have each
+commit [stamped on the first try](#stamped-on-the-first-try). To have new
 documents added to their indexes the same way, give the check hook
 `args: [--fix]`.
 
@@ -405,6 +407,26 @@ repos:
         language: system
         types: [markdown]
 ```
+
+### Stamped on the first try
+
+With git 2.54 or newer and doclife installed on your machine, run this
+once in each clone:
+
+```bash
+doclife install
+```
+
+It adds two hooks to the clone's git config. One stamps the staged
+documents before pre-commit starts, and the other brings your working
+copy up to date after the commit. Changes you left unstaged stay
+unstaged. Keep `doclife-stamp` in `.pre-commit-config.yaml` for clones
+where nobody has run this.
+
+pre-commit may say it's stashing unstaged files: that's the new date,
+which your working copy doesn't have until the commit is made. The hooks
+run the Python that doclife is installed in, so run `doclife install`
+again if that moves. `doclife uninstall` removes them.
 
 ## In CI
 
