@@ -3,14 +3,14 @@ type: adr
 project: doclife
 tags: [purpose, scope, behaviour, rules, settings]
 date_created: 2026-12-03
-date_modified: 2026-12-05
-status: Accepted
+date_modified: 2026-12-11
+status: Provisional
 ---
 
 # ADR-008: What doclife Is For, and How It Behaves
 
 ## Status
-Accepted (2026-12-04)
+Provisional (reopened for #57)
 
 ## Context
 
@@ -113,6 +113,14 @@ kept in git and enforced in CI.
     ([#44](https://github.com/ndomako10/doclife/issues/44)).
   - **Change:** `stamp` sets `date_modified` on commit
     ([#43](https://github.com/ndomako10/doclife/issues/43)).
+  - **Membership:** `check --fix` adds the entry an index is missing,
+    the line DL506 names, after a marker the repo puts in the index
+    ([#57](https://github.com/ndomako10/doclife/issues/57)). The entry
+    is a fact doclife already checks, not prose: an index file is the
+    repo's own text, so doclife writes into it only below the marker,
+    which is the repo's say-so, adds lines without changing any, and
+    writes no description. A generated index, or one doclife keeps in
+    order, stays out: arranging an index is a person's call.
   - **Review:** `review` sets `last_reviewed` once a person has checked
     a document, and `stamp` sets it when a person moves a document into
     a status the repo reviews.
@@ -182,6 +190,10 @@ while it was reopened, is ADR-010's.
   recording a review or a supersession. In git every write is a diff a
   person reviews and can undo; what makes a write risky is touching
   prose or deciding for someone, and both stay ruled out.
+- **Generating whole indexes,** or rewriting the list below the marker
+  in order. A tidy index, but it takes the file's arrangement and any
+  text a person wrote beside an entry out of their hands; adding the
+  missing line is all a failing DL506 needs.
 - **A document management system:** workflows, allowed transitions,
   owners and notifications. It would duplicate tools built for that, need
   state and a network, and report false problems whenever a repo
@@ -223,6 +235,8 @@ while it was reopened, is ADR-010's.
   with placeholders limited to the record.
 - ADR-010 settles a document's lifecycle state: which statuses are
   reviewed, recording reviews, supersession, and expiry later.
+- `check --fix` writes index entries; it is the one write `check`
+  makes, and only where a repo has put the marker (#57).
 - Three questions this ADR raised first are left to issues, each placed
   in a ring when it's designed: required sections (#31, edge),
   switched-off rules made visible
@@ -252,3 +266,4 @@ while it was reopened, is ADR-010's.
   `new --supersedes` replaces a `retire` command; the open question
   closes.
 - 2026-12-04: accepted again.
+- 2026-12-08: reopened for #57: `check --fix` adds missing index entries below a marker, as the membership stage.

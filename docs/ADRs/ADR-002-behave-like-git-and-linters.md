@@ -3,14 +3,14 @@ type: adr
 project: doclife
 tags: [cli, diagnostics, exit-codes, rule-codes, output-format]
 date_created: 2026-12-01
-date_modified: 2026-12-05
-status: Accepted
+date_modified: 2026-12-11
+status: Provisional
 ---
 
 # ADR-002: Behave Like Git and Linters on the Command Line
 
 ## Status
-Accepted (2026-12-05)
+Provisional (reopened for #57)
 
 ## Context
 
@@ -83,6 +83,22 @@ where each kind of output goes, below.
   Each field added is reported on stderr, as `stamp` reports
   (`docs/a.md: date_created 2026-01-05`). `--diff` prints a unified diff
   on stdout and writes nothing, as ruff's does.
+- **`check --fix` fixes what it can, as ruff's does** (#57). Only DL506
+  is fixable: a document missing from its index gets the line its
+  message names, `- [H1 text](path.md)`, added below a
+  `<!-- doclife:index -->` marker in the index, after the list that
+  starts there. An index without the marker, or a missing index file, is
+  left alone and still reported, with a note on stderr. A diagnostic
+  carries its fix, so `--fix` never parses messages. A fix is a line
+  to add below an index's marker, the one kind there is; a later
+  fixable rule adds its own kind. Fixed problems aren't reported; each
+  line added is, on stderr (`docs/ADRs/README.md: added - [...](...)`),
+  and the exit code is for the problems left. `--fix --diff` prints a
+  unified diff and writes nothing, exiting 1 when it would change a
+  file, as ruff's does; `--diff` without `--fix` is a usage error. The
+  file keeps its line endings and byte order mark, as `stamp` keeps
+  them. In pre-commit, `args: [--fix]` on the check hook is enough:
+  pre-commit fails a run that changed a file, so the change is staged.
 - **Run from anywhere in the repo.** Settings are found as ADR-001 says;
   `--config PATH` names a file instead, on each command that reads
   settings (`check --config PATH`, as ruff takes it). Paths in a file named
@@ -239,6 +255,9 @@ None.
 - **`--dry-run` or `-n`, as git and rsync have**, listing what would
   change. Turned down for `--diff`: the diff shows each line it would
   add, and ruff and black users know the flag and its exit code.
+- **A separate `doclife fix` command,** or a hook of its own. One more
+  command to learn, where ruff and markdownlint users expect `--fix` on
+  the checker, and the fix needs the same reading the check does.
 - **`git log --follow` per file** for created dates, as `file_history`
   runs for `modified-on = "body"`. Turned down: one process per document,
   each walking the whole history, where one pass over the history dates
@@ -293,3 +312,4 @@ None.
 - 2026-12-05: `review-due` gains json and markdown output, with a
   `reason` for each document (#32).
 - 2026-12-05: accepted again.
+- 2026-12-08: reopened to Provisional for #57: `check --fix` and `--fix --diff`.
