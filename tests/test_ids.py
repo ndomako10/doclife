@@ -329,6 +329,29 @@ class TestSections:
             'no "## Related" section'
         ]
 
+    @pytest.mark.parametrize("last", ["Steps", "steps  "])
+    def test_given_a_missing_last_section_also_listed_reports_it_once(self, last):
+        [diagnostic] = sop_check("## Purpose", sections=STEPS, last_section=last)
+
+        assert diagnostic.rule.code == "DL512"
+        assert diagnostic.line == 5
+        assert diagnostic.message == 'no "## Steps" section'
+
+    def test_given_distinct_missing_patterns_reports_each_in_order(self):
+        assert messages(sop_check(sections=STEPS, last_section="Steps*")) == [
+            'no "## Purpose" section',
+            'no "## Steps" section',
+            'no "## Steps*" section',
+        ]
+
+    def test_given_a_last_section_also_listed_still_requires_it_last(self):
+        [diagnostic] = sop_check(
+            "## Steps", "## Purpose", sections=STEPS, last_section="Steps"
+        )
+
+        assert diagnostic.rule.code == "DL513"
+        assert diagnostic.message == "## Steps should be the last section"
+
     def test_given_a_last_section_reports_one_followed_by_another(self):
         [diagnostic] = sop_check("## Related", "## Steps", last_section="Related")
 

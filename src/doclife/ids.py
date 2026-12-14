@@ -318,10 +318,14 @@ def _check_sections(path: Path, text: str, body: Body) -> Iterator[Diagnostic]:
         )
         for section in required
     }
-    missing = [section for section in required if position[section] is None]
+    # The last section may also be listed in sections. Keep its first spelling.
+    missing: dict[str, str] = {}
+    for section, index in position.items():
+        if index is None:
+            missing.setdefault(section.rstrip().casefold(), section)
     if missing:
         h1 = first_h1(text)
-        for section in missing:
+        for section in missing.values():
             message = f'no "## {section}" section'
             yield Diagnostic(path, MISSING_SECTION, message, h1[0] if h1 else 1)
     if body.sections_in_order:

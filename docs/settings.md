@@ -292,7 +292,7 @@ template = "templates/adr.md"
 | `title` | pattern | The form of the first H1: the type's id first if the pattern starts with it, `YYYY-MM-DD` a real date, `*` at the end any text (DL509). With an id, an H1 that names another document's id is reported (DL503). Without a `title`, no H1 is read. |
 | `sections` | patterns | `## ` headings each document must have (DL512), compared whole, ignoring case and trailing spaces; `*` at the end allows any text. |
 | `sections-in-order` | boolean | The `sections` present come in the order listed (DL513). Needs `sections`. |
-| `last-section` | pattern | A required section with no `## ` heading after it (DL512, DL513). |
+| `last-section` | pattern | A required section with no `## ` heading after it (DL512, DL513). If also listed in `sections`, it is reported missing only once. |
 | `template` | path | The body `doclife new` starts a document with, under the H1. `{{id}}`, `{{title}}` and `{{date}}` are filled in. Keep it out of `include`. |
 
 Only headings are read, never the text under them, and headings in
