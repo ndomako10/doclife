@@ -1,6 +1,6 @@
 # Compiled to requirements-dev.txt; the command is in that file's header.
 pytest==9.2.0
-ruff==0.17.6
+ruff==0.17.8
 # Builds the package.
 setuptools==84.2.1
 # Builds the release's sdist and wheel, with setuptools from this lock (ADR-004).
